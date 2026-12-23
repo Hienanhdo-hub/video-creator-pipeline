@@ -73,7 +73,7 @@
                 id="workerToken"
                 type="password"
                 autocomplete="off"
-                placeholder="Token từ terminal"
+                placeholder="Token riêng từ Render hoặc terminal"
                 required
             /></label>
             <div class="connection-buttons">
@@ -363,6 +363,21 @@
               <button
                 type="button"
                 class="provider"
+                data-provider="piper"
+                aria-pressed="false"
+                hidden
+              >
+                <span class="provider-icon">P</span
+                ><span
+                  ><strong>Piper Lite</strong
+                  ><small
+                    >Preset tiếng Việt · offline · Free worker</small
+                  ></span
+                ><span class="pill green">LITE</span>
+              </button>
+              <button
+                type="button"
+                class="provider"
                 data-provider="voice_studio"
                 aria-pressed="false"
               >
@@ -401,6 +416,12 @@
               >
               <p class="muted">
                 Đọc trên worker bằng VieNeu; không gửi kịch bản ra dịch vụ khác.
+              </p>
+            </div>
+            <div id="voicePiperFields" class="provider-fields" hidden>
+              <p>
+                Giọng Piper vais1000 tiếng Việt có sẵn, không phải giọng clone.
+                Không gửi lời đọc tới API.
               </p>
             </div>
             <div id="voiceCloneFields" class="provider-fields" hidden>
@@ -448,6 +469,7 @@
           </section>
           <div class="submit-bar">
             <div>
+              <p id="profileNotice" class="muted" hidden></p>
               <strong id="submitSummary">9:16 · 1080p · 30 fps · Auto</strong
               ><small id="submitNote"
                 >Kết nối worker để bắt đầu dựng video.</small

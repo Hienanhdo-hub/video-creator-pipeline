@@ -17,6 +17,7 @@ from .runtime import get_runtime, ROOT
 from .models import JobSettings
 from .manager import JobManager, QueueFull
 from studio_options import PROFILES, RATIOS, dimensions, style_data
+from lite_render import LITE_STYLES, MAX_SECONDS, MAX_WORDS
 
 PUBLIC = ROOT / "web" / "public"
 SUPPORTED_AUDIO = {".wav", ".mp3", ".m4a", ".ogg", ".webm", ".oga", ".opus"}
@@ -84,10 +85,13 @@ def create_app(runtime=None):
     def config():
         return {
             "ready": runtime.ready,
+            "profile": runtime.profile,
+            "max_words": MAX_WORDS if runtime.lite else 4000,
             "queue_limit": runtime.max_queue,
             "providers": {
-                "vieneu": runtime.ready,
-                "voice_studio": runtime.ready,
+                "vieneu": runtime.ready and not runtime.lite,
+                "voice_studio": runtime.ready and not runtime.lite,
+                "piper": runtime.ready and runtime.lite,
                 "elevenlabs": runtime.eleven_enabled,
             },
             "formats": [
@@ -98,14 +102,31 @@ def create_app(runtime=None):
                     "height": dimensions(r, s)[1],
                 }
                 for r in RATIOS
-                for s in ("720p", "1080p")
+                for s in (("720p",) if runtime.lite else ("720p", "1080p"))
             ],
-            "fps": [24, 30],
-            "max_seconds": 600,
+            "fps": [24] if runtime.lite else [24, 30],
+            "max_seconds": MAX_SECONDS if runtime.lite else 600,
+            "qualities": ["draft"] if runtime.lite else ["draft", "looks", "delivery"],
         }
 
     @app.get("/api/catalog", dependencies=[Depends(authorized)])
     def catalog():
+        if runtime.lite:
+            data = json.loads((PUBLIC / "catalog.json").read_text())
+            result = data["styles"]
+            for item in result:
+                item["supported"] = item["id"] in LITE_STYLES
+                item["thumbnail"] = False
+                if item["supported"]:
+                    item["profile"][
+                        "description"
+                    ] += " · Lite vector adaptation (không chạy LumReels engine)."
+            return {
+                "source": "Pinned LumReels metadata; Lite vector adaptations",
+                "count": len(result),
+                "local_count": len(LITE_STYLES),
+                "styles": result,
+            }
         path = runtime.lumreels / "templates" / "catalog.json"
         try:
             items = json.loads(path.read_text())
@@ -162,7 +183,9 @@ def create_app(runtime=None):
             max_files=2, max_fields=5, max_part_size=runtime.max_script_bytes + 20_000
         ) as form:
             try:
-                settings = JobSettings.model_validate_json(str(form.get("settings", "{}")))
+                settings = JobSettings.model_validate_json(
+                    str(form.get("settings", "{}"))
+                )
             except ValidationError as e:
                 # Error messages only; avoid echoing untrusted input or private script.
                 raise HTTPException(
@@ -173,7 +196,10 @@ def create_app(runtime=None):
             if isinstance(script_file, UploadFile):
                 if isinstance(script, str) and script.strip():
                     raise HTTPException(422, "Chọn một: dán hoặc tải kịch bản.")
-                if Path(script_file.filename or "").suffix.lower() not in (".txt", ".md"):
+                if Path(script_file.filename or "").suffix.lower() not in (
+                    ".txt",
+                    ".md",
+                ):
                     raise HTTPException(422, "Kịch bản phải là TXT hoặc Markdown.")
                 data = await script_file.read(runtime.max_script_bytes + 1)
                 if len(data) > runtime.max_script_bytes:
@@ -187,7 +213,10 @@ def create_app(runtime=None):
             reference = form.get("voice_file")
             ext = None
             if isinstance(reference, UploadFile):
-                if reference.size is not None and reference.size > runtime.max_voice_bytes:
+                if (
+                    reference.size is not None
+                    and reference.size > runtime.max_voice_bytes
+                ):
                     raise HTTPException(413, "File giọng quá lớn")
                 ext = Path(reference.filename or "").suffix.lower()
                 if ext not in SUPPORTED_AUDIO:
@@ -197,7 +226,9 @@ def create_app(runtime=None):
             else:
                 reference = None
             try:
-                return await run_in_threadpool(manager.submit, settings, script, reference, ext)
+                return await run_in_threadpool(
+                    manager.submit, settings, script, reference, ext
+                )
             except QueueFull as e:
                 raise HTTPException(429, str(e)) from None
             except ValueError as e:
@@ -256,15 +287,21 @@ def main():
 
     runtime = get_runtime()
     host = os.getenv("STUDIO_BIND_HOST", "127.0.0.1")
-    if host not in ("127.0.0.1", "::1", "localhost") and os.getenv("STUDIO_ALLOW_REMOTE") != "1":
+    if (
+        host not in ("127.0.0.1", "::1", "localhost")
+        and os.getenv("STUDIO_ALLOW_REMOTE") != "1"
+    ):
         raise SystemExit(
             "Remote bind requires STUDIO_ALLOW_REMOTE=1, explicit token, trusted TLS proxy and exact allowed origins."
         )
-    if host not in ("127.0.0.1", "::1", "localhost") and not os.getenv("STUDIO_WORKER_TOKEN"):
+    if host not in ("127.0.0.1", "::1", "localhost") and not os.getenv(
+        "STUDIO_WORKER_TOKEN"
+    ):
         raise SystemExit("Remote worker requires explicit STUDIO_WORKER_TOKEN.")
-    port = int(os.getenv("STUDIO_PORT", "8765"))
+    port = int(os.getenv("PORT", os.getenv("STUDIO_PORT", "8765")))
     print(f"Video Studio: http://{host}:{port}")
-    print("Worker token (private, don't share):", runtime.token, flush=True)
+    if host in ("127.0.0.1", "::1", "localhost"):
+        print("Worker token (private, don't share):", runtime.token, flush=True)
     uvicorn.run(create_app(runtime), host=host, port=port, access_log=False)
 
 

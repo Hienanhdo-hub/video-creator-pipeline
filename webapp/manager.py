@@ -14,6 +14,7 @@ from pathlib import Path
 from studio_options import dimensions
 from .models import JobSettings
 from .runtime import ROOT
+from lite_render import LITE_STYLES, MAX_SECONDS, MAX_WORDS, split_script
 
 TERMINAL = {"complete", "failed", "cancelled"}
 ID = re.compile(r"^[0-9a-f]{32}$")
@@ -58,7 +59,9 @@ class JobManager:
 
     def start(self):
         if not self.worker or not self.worker.is_alive():
-            self.worker = threading.Thread(target=self._loop, daemon=True, name="render-queue")
+            self.worker = threading.Thread(
+                target=self._loop, daemon=True, name="render-queue"
+            )
             self.worker.start()
 
     def shutdown(self):
@@ -82,7 +85,9 @@ class JobManager:
         with self.lock:
             s = self.states[job_id]
             # A cancellation request must not be overwritten by late subprocess progress.
-            if s["status"] in {"cancelling", "cancelled"} and kwargs.get("status") not in (
+            if s["status"] in {"cancelling", "cancelled"} and kwargs.get(
+                "status"
+            ) not in (
                 "cancelled",
                 "failed",
             ):
@@ -130,6 +135,25 @@ class JobManager:
             raise RuntimeError(
                 "Worker chưa sẵn sàng. Chạy bootstrap.sh và kiểm tra Blender/FFmpeg/Chrome."
             )
+        if self.runtime.lite:
+            if reference is not None or settings.voice_provider != "piper":
+                raise ValueError("Worker Lite chỉ hỗ trợ Piper preset tiếng Việt.")
+            if (
+                settings.resolution != "720p"
+                or settings.fps != 24
+                or settings.quality != "draft"
+            ):
+                raise ValueError("Worker Lite chỉ hỗ trợ 720p, 24fps, Draft.")
+            if settings.duration is not None and settings.duration > MAX_SECONDS:
+                raise ValueError("Worker Lite tối đa 30 giây.")
+            if settings.style not in LITE_STYLES | {"auto"}:
+                raise ValueError("Mẫu này chỉ có trong Full Worker.")
+            try:
+                split_script(script)
+            except ValueError:
+                raise ValueError("Worker Lite cần 1–90 từ lời đọc.") from None
+        elif settings.voice_provider == "piper":
+            raise ValueError("Piper chỉ được bật trên worker Lite.")
         if settings.voice_provider == "elevenlabs" and not self.runtime.eleven_enabled:
             raise RuntimeError("ElevenLabs chưa được bật và cấu hình ở worker.")
         if settings.voice_provider == "voice_studio" and reference is None:
@@ -143,6 +167,16 @@ class JobManager:
         ):
             raise ValueError("Kịch bản trống hoặc quá dài.")
         with self.lock:
+            # Free storage is ephemeral and bounded. Remove expired private jobs,
+            # then oldest terminal results if more than five remain.
+            if self.runtime.lite:
+                done = sorted(
+                    (s for s in self.states.values() if s["status"] in TERMINAL),
+                    key=lambda s: s["updated_at"],
+                )
+                for i, state in enumerate(done):
+                    if state["updated_at"] < time.time() - 86400 or i < len(done) - 4:
+                        self.delete(state["id"])
             active = sum(s["status"] not in TERMINAL for s in self.states.values())
             if active >= self.runtime.max_queue:
                 raise QueueFull("Hàng đợi đã đầy. Chờ job đang chạy hoặc huỷ một job.")
@@ -152,7 +186,15 @@ class JobManager:
             try:
                 (path / "script.txt").write_text(script, encoding="utf-8")
                 if reference is not None:
-                    if extension not in {".wav", ".mp3", ".m4a", ".ogg", ".webm", ".oga", ".opus"}:
+                    if extension not in {
+                        ".wav",
+                        ".mp3",
+                        ".m4a",
+                        ".ogg",
+                        ".webm",
+                        ".oga",
+                        ".opus",
+                    }:
                         raise ValueError("Định dạng audio không hỗ trợ.")
                     refpath = path / ("reference" + extension)
                     with refpath.open("wb") as dst:
@@ -182,7 +224,9 @@ class JobManager:
                         if (
                             r.returncode
                             or not 10 <= duration <= 180
-                            or not any(i.get("codec_type") == "audio" for i in d["streams"])
+                            or not any(
+                                i.get("codec_type") == "audio" for i in d["streams"]
+                            )
                         ):
                             raise ValueError
                     except (ValueError, KeyError, TypeError):
@@ -212,6 +256,36 @@ class JobManager:
 
     def command(self, job_id, settings):
         p = self._job_dir(job_id)
+        if self.runtime.lite:
+            a = [
+                "--script",
+                p / "script.txt",
+                "--out",
+                p / "output.mp4",
+                "--work",
+                p / "render",
+                "--model",
+                self.runtime.piper_model,
+                "--title",
+                settings.title,
+                "--ratio",
+                settings.ratio,
+                "--style",
+                settings.style,
+                "--music",
+                settings.music,
+                "--background-level",
+                settings.background_level,
+            ]
+            if settings.duration is not None:
+                a += ["--duration", settings.duration]
+            if not settings.captions:
+                a += ["--no-captions"]
+            if not settings.sound_effects:
+                a += ["--no-sfx"]
+            return list(
+                map(str, [self.runtime.python, "-u", ROOT / "lite_render.py", *a])
+            )
         a = [
             "--script",
             p / "script.txt",
@@ -279,7 +353,7 @@ class JobManager:
                 "HYPERFRAMES_NO_TELEMETRY": "1",
                 "DO_NOT_TRACK": "1",
                 "OPENBLAS_NUM_THREADS": "1",
-                "OMP_NUM_THREADS": "4",
+                "OMP_NUM_THREADS": "1" if self.runtime.lite else "4",
             }
         )
         # Don't pass the external API key to jobs using only local voices.
@@ -314,7 +388,13 @@ class JobManager:
 
     def _run(self, job, settings):
         q = self._job_dir(job)
-        self._set(job, status="running", phase="voice", progress=3, detail="Đang khởi động worker")
+        self._set(
+            job,
+            status="running",
+            phase="voice",
+            progress=3,
+            detail="Đang khởi động worker",
+        )
         proc = subprocess.Popen(
             self.command(job, settings),
             stdout=subprocess.PIPE,
@@ -330,6 +410,14 @@ class JobManager:
             self.processes[job] = proc
             if self.states[job]["status"] == "cancelling":
                 self._terminate(proc)
+        deadline = (
+            threading.Timer(540, self._terminate, args=(proc,))
+            if self.runtime.lite
+            else None
+        )
+        if deadline:
+            deadline.daemon = True
+            deadline.start()
         err_hint = None
         chapter_base = 42.0
         chapter_span = 0.0
@@ -349,7 +437,10 @@ class JobManager:
                         with self.lock:
                             pct = max(self.states[job]["progress"], min(99, pct))
                         self._set(
-                            job, phase=phase, progress=pct, detail=str(z.get("detail", ""))[:160]
+                            job,
+                            phase=phase,
+                            progress=pct,
+                            detail=str(z.get("detail", ""))[:160],
                         )
                     except (ValueError, KeyError, TypeError):
                         pass
@@ -360,24 +451,44 @@ class JobManager:
                             min(89, chapter_base + chapter_span * int(m[1]) / 100),
                         )
                     self._set(
-                        job, phase="render", progress=pct, detail="Đang render các khung hình"
+                        job,
+                        phase="render",
+                        progress=pct,
+                        detail="Đang render các khung hình",
                     )
                 # Only controlled, non-sensitive diagnostic strings leave private logs.
                 if "ElevenLabs request failed" in line:
-                    err_hint = "ElevenLabs báo lỗi. Kiểm tra credits, model và quyền giọng."
+                    err_hint = (
+                        "ElevenLabs báo lỗi. Kiểm tra credits, model và quyền giọng."
+                    )
+                elif "Lời đọc quá dài" in line:
+                    err_hint = "Lời đọc quá dài; hãy giảm số từ hoặc tăng thời lượng (tối đa 30 giây)."
                 elif "Voice-reference consent required" in line:
                     err_hint = "Thiếu xác nhận quyền sử dụng giọng."
                 elif "Không thể" in line and "Chrome" in line:
                     err_hint = "Chrome không khởi động được."
         rc = proc.wait()
+        if deadline:
+            deadline.cancel()
         with self.lock:
             self.processes.pop(job, None)
             if self.states[job]["status"] in {"cancelling", "cancelled"}:
-                self._set(job, status="cancelled", phase="cancelled", detail="Đã huỷ", error=None)
+                self._set(
+                    job,
+                    status="cancelled",
+                    phase="cancelled",
+                    detail="Đã huỷ",
+                    error=None,
+                )
                 return
         qa_path = q / "render" / "qa.json"
         out = q / "output.mp4"
-        if rc != 0 or not qa_path.exists() or not out.is_file() or out.stat().st_size < 1000:
+        if (
+            rc != 0
+            or not qa_path.exists()
+            or not out.is_file()
+            or out.stat().st_size < 1000
+        ):
             self._set(
                 job,
                 status="failed",
@@ -388,11 +499,20 @@ class JobManager:
             return
         qa = json.loads(qa_path.read_text())
         w, h = dimensions(settings.ratio, settings.resolution)
-        if qa.get("width") != w or qa.get("height") != h or qa.get("fps") != settings.fps:
+        if (
+            qa.get("width") != w
+            or qa.get("height") != h
+            or qa.get("fps") != settings.fps
+        ):
             self._set(
-                job, status="failed", phase="failed", error="Kích thước/FPS không đạt yêu cầu."
+                job,
+                status="failed",
+                phase="failed",
+                error="Kích thước/FPS không đạt yêu cầu.",
             )
             return
+        if self.runtime.lite:
+            (q / "script.txt").unlink(missing_ok=True)
         self._set(
             job,
             status="complete",
@@ -427,10 +547,15 @@ class JobManager:
             if s["status"] in TERMINAL:
                 return self._public(s)
             if s["status"] == "queued":
-                self._set(job_id, status="cancelled", phase="cancelled", detail="Đã huỷ")
+                self._set(
+                    job_id, status="cancelled", phase="cancelled", detail="Đã huỷ"
+                )
             else:
                 self._set(
-                    job_id, status="cancelling", phase="cancelling", detail="Đang dừng tiến trình"
+                    job_id,
+                    status="cancelling",
+                    phase="cancelling",
+                    detail="Đang dừng tiến trình",
                 )
                 proc = self.processes.get(job_id)
                 if proc:
@@ -450,7 +575,9 @@ class JobManager:
             s = self.states[job_id]
             if s["status"] != "complete":
                 raise ValueError("Video chưa hoàn tất.")
-            p = self._job_dir(job_id) / ("output.mp4" if kind == "video" else "render/captions.srt")
+            p = self._job_dir(job_id) / (
+                "output.mp4" if kind == "video" else "render/captions.srt"
+            )
             if not p.is_file():
                 raise KeyError("artifact")
             return p, s["title"]

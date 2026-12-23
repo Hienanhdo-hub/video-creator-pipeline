@@ -16,7 +16,7 @@ class JobSettings(BaseModel):
     fps: Literal[24, 30] = 30
     quality: Literal["draft", "looks", "delivery"] = "draft"
     style: str = "auto"
-    voice_provider: Literal["vieneu", "voice_studio", "elevenlabs"] = "vieneu"
+    voice_provider: Literal["vieneu", "voice_studio", "elevenlabs", "piper"] = "vieneu"
     voice: str = Field(default="Xuân Vĩnh", min_length=1, max_length=80)
     voice_consent: bool = False
     eleven_voice_id: str = Field(default="", max_length=80)
@@ -38,7 +38,9 @@ class JobSettings(BaseModel):
             raise ValueError("Cần xác nhận quyền sử dụng giọng mẫu")
         if self.voice_provider == "elevenlabs":
             if not self.external_voice_approved:
-                raise ValueError("Cần đồng ý gửi lời đọc và sử dụng credits ElevenLabs cho job này")
+                raise ValueError(
+                    "Cần đồng ý gửi lời đọc và sử dụng credits ElevenLabs cho job này"
+                )
             if self.eleven_model not in MODELS or not re.fullmatch(
                 r"[A-Za-z0-9_-]{3,80}", self.eleven_voice_id
             ):

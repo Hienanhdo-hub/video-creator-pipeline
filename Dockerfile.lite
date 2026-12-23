@@ -1,0 +1,17 @@
+# Private Free-tier preview worker. Full worker remains Dockerfile.
+FROM python:3.12-slim-bookworm
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg curl ca-certificates fonts-dejavu-core && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY requirements-web.txt requirements-lite.txt ./
+RUN pip install --no-cache-dir -r requirements-lite.txt
+RUN mkdir -p /app/.runtime/lite && cd /app/.runtime/lite && \
+    base=https://huggingface.co/rhasspy/piper-voices/resolve/97f2183611472245675bc257b5849a85ad0e853e/vi/vi_VN/vais1000/medium && \
+    for f in vi_VN-vais1000-medium.onnx vi_VN-vais1000-medium.onnx.json MODEL_CARD; do curl -fLsS --retry 3 "$base/$f" -o "$f"; done && \
+    echo "0567643f67b8329a46b3f0b549befc58e1e7e21ef558677768068d23a41d8471  vi_VN-vais1000-medium.onnx" | sha256sum -c - && \
+    echo "19240ab1eb13e5eb9c7dd00f9d1de5db08ff88d591c5008cbd24f1a25f51e13a  vi_VN-vais1000-medium.onnx.json" | sha256sum -c -
+COPY . /app
+RUN useradd -m studio && mkdir -p /app/jobs && chown -R studio:studio /app/jobs
+USER studio
+ENV STUDIO_PROFILE=lite STUDIO_RUNTIME_ROOT=/app/.runtime STUDIO_PYTHON=/usr/local/bin/python STUDIO_BIND_HOST=0.0.0.0 STUDIO_ALLOW_REMOTE=1 STUDIO_PORT=8765 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 PYTHONUNBUFFERED=1
+EXPOSE 8765
+CMD ["python", "-m", "webapp.server"]

@@ -9,3 +9,5 @@ Only original project source is included. All third-party packages, browser bina
 - No reference footage, copied original characters, private voices, scripts or generated videos distributed. User voice requires consent.
 
 - web/public/catalog.json contains only derived public metadata (titles, IDs, descriptions and categories) from the pinned LumReels MIT catalog; copyright 2026 Lumtek. See docs/LumReels-LICENSE.txt for its upstream MIT terms. Thumbnails are served from installed runtime, not bundled. Local adapter descriptions and authoring are original.
+
+- Free Lite worker only: [Piper 1.5.0](https://github.com/OHF-Voice/piper1-gpl) GPL-3.0, separately installed and invoked as a process; ONNX Runtime MIT; Pillow HPND. Vietnamese vais1000 voice pinned `97f2183611472245675bc257b5849a85ad0e853e` ([model card and source attribution](https://huggingface.co/rhasspy/piper-voices/blob/97f2183611472245675bc257b5849a85ad0e853e/vi/vi_VN/vais1000/medium/MODEL_CARD)); VAIS dataset CC BY 4.0. No weights in Git; image build retrieves verified checksum. Preset is synthetic, not user voice.

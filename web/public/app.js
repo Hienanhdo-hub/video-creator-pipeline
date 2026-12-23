@@ -135,10 +135,13 @@ async function connect(event) {
     state.config = config;
     state.connected = true;
     state.ready = config.ready;
+    applyCapabilities();
     $("workerToken").value = "";
     $("workerBadge").classList.add("online");
     $("workerBadgeText").textContent = state.ready
-      ? "Worker sẵn sàng"
+      ? config.profile === "lite"
+        ? "Worker Lite online"
+        : "Worker sẵn sàng"
       : "Worker thiếu tool";
     $("connectionToggle").textContent = "Worker";
     $("elevenPill").textContent = config.providers.elevenlabs
@@ -177,6 +180,7 @@ function disconnect(show = true) {
   state.connected = false;
   state.ready = false;
   state.config = null;
+  applyCapabilities();
   state.jobs = [];
   for (const u of state.thumbs.values()) URL.revokeObjectURL(u);
   state.thumbs.clear();
@@ -198,8 +202,16 @@ async function loadCatalog() {
   const r = await api("/api/catalog");
   if (Array.isArray(r.styles) && r.styles.length) {
     state.styles = r.styles;
+    if (
+      state.style !== "auto" &&
+      !r.styles.some((v) => v.id === state.style && v.supported)
+    )
+      state.style = "auto";
     $("catalogCount").textContent =
-      r.count + " mẫu · " + r.local_count + " local";
+      r.count +
+      " mẫu · " +
+      r.local_count +
+      (state.config?.profile === "lite" ? " Lite vector" : " local");
     const sel = $("presetCategory"),
       old = sel.value;
     sel.replaceChildren(el("option", "", "Tất cả nhóm"));
@@ -357,7 +369,39 @@ function renderPresets() {
     footer.append(b);
   }
 }
+function applyCapabilities() {
+  const cfg = state.config,
+    lite = cfg?.profile === "lite";
+  const notice = $("profileNotice");
+  notice.hidden = !lite;
+  notice.textContent = lite
+    ? "FREE LITE · 720p / 24fps / tối đa 30s, 90 từ. Minh họa vector động, Piper offline. Không chạy Blender, LumReels engine, clone hoặc ElevenLabs. Tải file ngay; Render có thể xoá job khi ngủ."
+    : "";
+  for (const id of ["resolution", "fps", "quality"]) {
+    const control = $(id);
+    for (const o of control.options)
+      o.disabled =
+        lite &&
+        o.value !== { resolution: "720p", fps: "24", quality: "draft" }[id];
+    if (lite)
+      control.value = { resolution: "720p", fps: "24", quality: "draft" }[id];
+  }
+  $("duration").max = cfg?.max_seconds || 600;
+  if (lite && Number($("duration").value) > 30) $("duration").value = 30;
+  document.querySelectorAll(".provider").forEach((b) => {
+    const provider = b.dataset.provider;
+    b.hidden = provider === "piper" && !lite;
+    b.disabled = !!cfg && !cfg.providers[provider];
+  });
+  if (lite) selectProvider("piper");
+  else if (
+    state.provider === "piper" ||
+    (cfg && !cfg.providers[state.provider])
+  )
+    selectProvider("vieneu");
+}
 function selectProvider(provider) {
+  if (state.config && !state.config.providers[provider]) return;
   state.provider = provider;
   document.querySelectorAll(".provider").forEach((b) => {
     const yes = b.dataset.provider === provider;
@@ -365,6 +409,7 @@ function selectProvider(provider) {
     b.setAttribute("aria-pressed", String(yes));
   });
   $("voicePresetFields").hidden = provider !== "vieneu";
+  $("voicePiperFields").hidden = provider !== "piper";
   $("voiceCloneFields").hidden = provider !== "voice_studio";
   $("elevenFields").hidden = provider !== "elevenlabs";
   updateSummary();
@@ -397,9 +442,11 @@ function updateSummary() {
     ? "Sẵn sàng · " +
       (state.provider === "vieneu"
         ? "VieNeu offline"
-        : state.provider === "voice_studio"
-          ? "Voice Studio local"
-          : "ElevenLabs")
+        : state.provider === "piper"
+          ? "Piper Lite offline"
+          : state.provider === "voice_studio"
+            ? "Voice Studio local"
+            : "ElevenLabs")
     : "Kết nối worker để bắt đầu dựng video.";
   $("duration").disabled = $("autoDuration").checked;
   $("submitBtn").disabled = state.submitting;
@@ -468,9 +515,15 @@ async function submit(event) {
   }
   if (
     x.duration !== null &&
-    (!Number.isFinite(x.duration) || x.duration < 3 || x.duration > 600)
+    (!Number.isFinite(x.duration) ||
+      x.duration < 3 ||
+      x.duration > (state.config?.max_seconds || 600))
   ) {
-    formError("Thời lượng 3–600 giây.");
+    formError("Thời lượng 3–" + (state.config?.max_seconds || 600) + " giây.");
+    return;
+  }
+  if (state.config.profile === "lite" && script.split(/\s+/).length > 90) {
+    formError("Worker Lite tối đa 90 từ.");
     return;
   }
   if (
@@ -580,9 +633,9 @@ function renderJobs() {
         " · " +
         qa.fps +
         " fps · " +
-        qa.seconds.toFixed(1) +
+        Number(qa.seconds ?? qa.duration).toFixed(1) +
         "s · " +
-        (qa.size / 1048576).toFixed(1) +
+        (Number(qa.size ?? qa.size_bytes) / 1048576).toFixed(1) +
         " MB"
       : s.ratio + " · " + s.resolution + " · " + s.fps + " fps";
     left.append(el("p", "", details + " · " + (j.error || j.detail || "")));
@@ -677,7 +730,10 @@ async function preview(j) {
   }
 }
 async function initialize() {
-  $("workerUrl").value = "http://127.0.0.1:8765";
+  $("workerUrl").value =
+    location.origin === "https://video-creator-studio-hienanhdo.onrender.com"
+      ? "https://video-creator-worker-hienanhdo.onrender.com"
+      : "http://127.0.0.1:8765";
   try {
     const r = await fetch("catalog.json", { cache: "force-cache" });
     if (r.ok) {
@@ -709,7 +765,7 @@ async function initialize() {
     $("title").value = "Đêm làng";
     $("script").value =
       "[0:00 – 0:08] CHUYỆN NHỎ BÊN ĐÈN\nĐêm ở làng nhỏ thật yên bình. Một người thắp đèn dầu, ngồi cạnh cửa sổ và nghe tiếng gió thổi qua mái nhà.";
-    $("duration").value = 8;
+    $("duration").value = state.config?.profile === "lite" ? 15 : 8;
     $("autoDuration").checked = false;
     scriptStats();
     updateSummary();
