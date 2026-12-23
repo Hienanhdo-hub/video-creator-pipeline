@@ -1,0 +1,69 @@
+# Web Studio — vận hành & triển khai
+
+## 1. Chạy đầy đủ trên máy render
+
+Yêu cầu Linux, Node 22+, Python 3.12, Blender, FFmpeg với rubberband; CPU/memory phù hợp với VieNeu và Chrome. Trong repo:
+
+    ./bootstrap.sh
+    ./run-web.sh
+
+Mở địa chỉ http://127.0.0.1:8765 trên máy đó. Worker tạo token riêng 32 byte lưu jobs/web/worker.token (0600), hoặc nhận STUDIO_WORKER_TOKEN từ môi trường. Nhập token vào **Kết nối worker**. Token chỉ ở bộ nhớ trình duyệt, không gửi đến nhà host frontend, không lưu localStorage. Không sao chép token vào log/chat/public repo. Sau khi connect, nhập/paste hoặc tải TXT/MD, chọn kích thước, thời lượng, FPS, style, provider và nhấn **Tạo video**. Job thật chạy subprocess, có tiến độ, cancel, xem và tải MP4/SRT sau QA.
+
+Local worker mặc định bind loopback. Không cần kết nối tài khoản GitHub hay provider ở frontend. Nếu muốn dùng worker ở máy khác thì máy đó phải do bạn quản lý, chạy worker sau HTTPS reverse proxy có quyền truy cập riêng, với STUDIO_ALLOW_REMOTE=1, token mạnh và allowlist origin chính xác. Không dùng tunnel công khai, không anonymous render job, không tự đăng video.
+
+## 2. Hosting frontend miễn phí (Render hoặc Vercel)
+
+Đây là **static frontend thực sự**, không giả lập backend. Heavy worker chạy ở máy render riêng. Deploy giao diện không tải model, Blender, FFmpeg, sample, voice embedding, kịch bản riêng hoặc video riêng lên Vercel/Render.
+
+### Render
+
+1. Đăng nhập Render bằng tài khoản của bạn, kết nối repo GitHub.
+2. New → Static Site. Branch main, repository root (trống), build command: echo "Static Video Studio ready", Publish Directory: web/public. Hoặc dùng render.yaml (static service).
+3. Sau khi có HTTPS URL, thêm **chính xác URL gốc** vào môi trường worker:
+
+   export STUDIO_ALLOWED_ORIGINS=https://YOUR-SITE.onrender.com
+   ./run-web.sh
+
+4. Trên giao diện hosted, mở **Kết nối worker**, nhập URL worker mà trình duyệt truy cập được và token riêng. Worker nằm trên cùng máy có thể dùng http://127.0.0.1:8765. Trình duyệt có thể hỏi quyền mạng nội bộ hoặc cấm public-to-loopback; nếu vậy mở trực tiếp http://127.0.0.1:8765 (same-origin) hoặc dùng HTTPS worker riêng đã được cấp quyền.
+5. Không tự tạo dịch vụ paid; không nhập API key ở trang static.
+
+### Vercel
+
+Import repo, framework preset Other, root repo, build command: echo "Static Video Studio ready", output web/public (vercel.json đã có). Dùng domain HTTPS Vercel như allowlist ở bước trên. Hosting Hobby có điều khoản giới hạn sử dụng (đọc chính sách trước khi dùng thương mại).
+
+### Vì sao không render video nặng trên free backend?
+
+- [Render Free](https://render.com/docs/free) dừng khi idle, local filesystem ephemeral; [Render pricing](https://render.com/pricing) free web service có 512 MB RAM. Không phù hợp Python voice model, nhiều tiến trình Chromium, Blender và hàng đợi MP4 dài.
+- [Vercel Functions limits](https://vercel.com/docs/functions/limitations) và [Hobby](https://vercel.com/docs/plans/hobby): giới hạn bundle, memory/CPU, duration; Chromium/model đã lớn, worker render nhiều phút và cần lưu job/video. Không phải runtime đáng tin cho workflow này.
+- Dockerfile chỉ dành cho máy/VPS mà bạn có quyền và tài nguyên đủ; không phải blueprint Render Free backend. Chưa kiểm thử Docker image hoàn chỉnh trên máy trống. Không tạo VPS/tài khoản, hay nâng cấp trả phí tự động.
+
+## 3. Luồng provider
+
+- VieNeu preset: offline, tiếng Việt, model pin 3.9.1. Default.
+- Voice Studio: worker chạy prepareClone chính thức của LumReels + VieNeu embed/infer offline. Chỉ nhận mẫu audio 10–180 s, ≤30 MB, file có format hợp lệ; yêu cầu checkbox xác nhận sở hữu/được phép. Mẫu/embedding giữ riêng trong job local. Không gửi ElevenLabs.
+- ElevenLabs: server admin đặt STUDIO_ENABLE_ELEVENLABS=1 và ELEVENLABS_API_KEY qua môi trường worker. UI chỉ nhập Voice ID/model, phải tick điều khoản từng job về chuyển lời đọc ra ngoài và dùng credits. [API convert](https://elevenlabs.io/docs/api-reference/text-to-speech/convert). Không có key trong frontend, Git, tool stdout; không tự fallback sang provider có phí. Khi chưa bật, yêu cầu ElevenLabs bị từ chối.
+- Không tự publish social media.
+
+## 4. Kiến trúc
+
+Static UI (web/public) → authenticated HTTP API worker → persistent local job queue (jobs/web) → studio.py → measured voice cues → Blender F-curve rig → LumReels / HyperFrames → FFmpeg mux, full decode and ffprobe → MP4 + caption download.
+
+API dùng bearer token trên mỗi private endpoint. /api/health chỉ cho biết online/ready. Catalog lấy từ actual pinned LumReels templates/catalog.json; local adapters có select/enabled và các mẫu còn lại đặt disabled (cần authoring scene riêng, không hứa toàn bộ catalog native đã tích hợp). Các local profile trong studio_options.py điều khiển palette, effect, motif và renderer. Chọn 9:16, 16:9, 1:1, 4:3, 3:4; 720p/1080p là cạnh ngắn; tỷ lệ ngang/vuông được phối nền phù hợp, giữ artwork vùng trung tâm, caption không kéo giãn. LumReels render nội bộ 30fps; FFmpeg xuất 24/30fps đã chọn. Auto duration hoặc manual 3–600 sec.
+
+Job IDs do server tạo, không lấy path/shell command từ người dùng. Mỗi job có thư mục riêng; không serve jobs qua static. Upload giới hạn và ffprobe audio. Queue concurrency 1, trạng thái JSON atomically, khởi động lại đánh dấu job active là interrupted; cancel chạy process group. Delete là thao tác rõ ràng trên job đã kết thúc. Không có auto-purge mà người dùng chưa yêu cầu. CORS allowlist chính xác, token không nằm URL, browser blob download sau xác thực.
+
+## 5. Mở rộng, tối ưu dần
+
+- Thêm profile từ actual catalog: studio_options.py + xử lý màu/animation trong visuals.js. Không gọi tất cả template là đã hỗ trợ nếu chỉ có một label.
+- Thêm provider: voice_providers.py, CLI validation, JobSettings, UI; provider external bắt buộc opt-in và server secret.
+- Stage settings/progress có schema trong webapp/models.py và typed helpers studio_options.py. Các stage giữ audio, timeline, .blend, intermediate chapters; CLI resume tách prepare/render. Test bằng kịch bản generic, media riêng không commit.
+- Không để script thật, sample, embedding, generated video, logs hoặc .env/worker token trong Git. Luôn kiểm sha/diff trước push.
+
+Xem README.md để chạy CLI tương thích cũ.
+
+## 6. Kiểm thử bản web
+
+- 11 unit/API tests: dimension/adapter, auth, catalog, strict options, queue/cancel/delete, exact CORS, authenticated download, mocked ElevenLabs (không gọi API thật).
+- E2E Chrome trên worker cục bộ: đọc đúng 163 mẫu LumReels, 15 local adapters; chọn kiểu 022, 16:9, 720p, 24fps; tạo video mẫu 8 s, job thứ hai huỷ được, MP4 1280×720 đúng 24fps và decode toàn file thành công. Browser xem video metadata đúng và kết nối/preview thực tế thành công; authenticated download trả 200 đúng 1,003,380 byte và browser nhận Blob đúng số byte, bắt đầu download. Chrome headless sandbox huỷ khâu ghi file tải về nên không xác nhận lưu xuống đĩa qua headless. Tải MP4 thực tế cần kiểm trên trình duyệt của bạn.
+- Mobile 390px: không tràn ngang. Desktop và mobile screenshot kiểm tra trực quan. Voice Studio clone adapter đã kiểm thử với mẫu tổng hợp có quyền trước đó; UI cấm clone nếu chưa đồng ý và cấm ElevenLabs nếu worker không cấu hình/đồng ý.
+- Không dùng API ElevenLabs trả phí, không sử dụng file giọng riêng trong bài kiểm thử, không tự xuất bản.

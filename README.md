@@ -2,6 +2,10 @@
 
 Bộ công cụ chạy cục bộ để biến kịch bản thành video dọc. **Kịch bản → VieNeu/Voice Studio → timeline lời đọc → Blender → LumReels + HyperFrames → FFmpeg → MP4.** Chạy mặc định không cần API trả phí, không tự đăng video.
 
+## Web Studio
+
+Đã có giao diện web tiếng Việt để điền kịch bản, chọn animation LumReels, nguồn giọng, tỷ lệ/độ phân giải/FPS, xem hàng đợi và tải MP4. Chạy `./bootstrap.sh` một lần rồi `./run-web.sh`, mở http://127.0.0.1:8765 và nhập worker token riêng. Có cấu hình static hosting Render/Vercel miễn phí, kết nối worker riêng; heavy render không chạy trên free serverless. Xem [WEB_STUDIO.md](docs/WEB_STUDIO.md).
+
 ## Cài lần đầu
 
 Yêu cầu Linux x86-64, Python 3.12, Node 22+, Git, FFmpeg/FFprobe có filter rubberband, Blender 4.3+. CPU AVX2/VNNI cho ONNX int8 đã thử nghiệm. RAM 8 GB trở lên, ổ đĩa dành cho dependency/model/frames. Internet để tải tool/model lần đầu, không cần API key.

@@ -1,0 +1,272 @@
+"""FastAPI worker and same-origin Vercel-compatible static studio."""
+
+import contextlib
+import json
+import os
+import re
+import secrets
+from pathlib import Path
+from fastapi import FastAPI, HTTPException, Request, Depends
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from starlette.datastructures import UploadFile
+from pydantic import ValidationError
+from starlette.concurrency import run_in_threadpool
+from .runtime import get_runtime, ROOT
+from .models import JobSettings
+from .manager import JobManager, QueueFull
+from studio_options import PROFILES, RATIOS, dimensions, style_data
+
+PUBLIC = ROOT / "web" / "public"
+SUPPORTED_AUDIO = {".wav", ".mp3", ".m4a", ".ogg", ".webm", ".oga", ".opus"}
+
+
+def create_app(runtime=None):
+    runtime = runtime or get_runtime()
+    manager = JobManager(runtime)
+
+    @contextlib.asynccontextmanager
+    async def lifespan(app):
+        manager.start()
+        yield
+        manager.shutdown()
+
+    app = FastAPI(
+        title="Lumina Studio Worker",
+        lifespan=lifespan,
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+    )
+    if runtime.origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=list(runtime.origins),
+            allow_credentials=False,
+            allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+            allow_headers=[
+                "Authorization",
+                "Content-Type",
+                "Access-Control-Request-Private-Network",
+            ],
+        )
+
+    @app.middleware("http")
+    async def private_access(request, call_next):
+        # Local/private network permission only for a configured exact trusted origin.
+        origin = request.headers.get("origin", "").rstrip("/")
+        response = await call_next(request)
+        if (
+            origin in runtime.origins
+            and request.method == "OPTIONS"
+            and request.headers.get("access-control-request-private-network") == "true"
+        ):
+            response.headers["Access-Control-Allow-Private-Network"] = "true"
+        if request.url.path.startswith("/api"):
+            response.headers["Cache-Control"] = "no-store"
+            response.headers["X-Content-Type-Options"] = "nosniff"
+        return response
+
+    def authorized(request: Request):
+        header = request.headers.get("authorization", "")
+        if not header.startswith("Bearer ") or not secrets.compare_digest(
+            header[7:], runtime.token
+        ):
+            raise HTTPException(401, "Worker token không hợp lệ")
+        return True
+
+    @app.get("/api/health")
+    def health():
+        return {"worker": "online", "api": 1, "ready": runtime.ready}
+
+    @app.get("/api/config", dependencies=[Depends(authorized)])
+    def config():
+        return {
+            "ready": runtime.ready,
+            "queue_limit": runtime.max_queue,
+            "providers": {
+                "vieneu": runtime.ready,
+                "voice_studio": runtime.ready,
+                "elevenlabs": runtime.eleven_enabled,
+            },
+            "formats": [
+                {
+                    "ratio": r,
+                    "resolution": s,
+                    "width": dimensions(r, s)[0],
+                    "height": dimensions(r, s)[1],
+                }
+                for r in RATIOS
+                for s in ("720p", "1080p")
+            ],
+            "fps": [24, 30],
+            "max_seconds": 600,
+        }
+
+    @app.get("/api/catalog", dependencies=[Depends(authorized)])
+    def catalog():
+        path = runtime.lumreels / "templates" / "catalog.json"
+        try:
+            items = json.loads(path.read_text())
+        except (OSError, ValueError):
+            items = []
+        result = []
+        for item in items:
+            tid = str(item.get("id", ""))
+            if not re.fullmatch(r"\d{3}", tid):
+                continue
+            profile = PROFILES.get(tid)
+            thumb = runtime.lumreels / "templates" / "thumbs" / (tid + ".webp")
+            result.append(
+                {
+                    "id": tid,
+                    "name": str(item.get("name", "")),
+                    "blurb": str(item.get("blurb", "")),
+                    "category": str(item.get("category", "")),
+                    "genre": str(item.get("genre", "")),
+                    "supported": profile is not None,
+                    "profile": style_data(profile) if profile else None,
+                    "thumbnail": thumb.is_file(),
+                }
+            )
+        return {
+            "source": "LumReels pinned catalog",
+            "count": len(result),
+            "local_count": sum(i["supported"] for i in result),
+            "styles": result,
+        }
+
+    @app.get("/api/catalog/{style}/thumbnail", dependencies=[Depends(authorized)])
+    def thumbnail(style: str):
+        if not re.fullmatch(r"\d{3}", style):
+            raise HTTPException(404)
+        path = runtime.lumreels / "templates" / "thumbs" / (style + ".webp")
+        if not path.is_file():
+            raise HTTPException(404)
+        return FileResponse(path, media_type="image/webp")
+
+    @app.get("/api/jobs", dependencies=[Depends(authorized)])
+    def jobs():
+        return {"jobs": manager.list()}
+
+    @app.post("/api/jobs", status_code=202, dependencies=[Depends(authorized)])
+    async def create_job(request: Request):
+        # Bound request before multipart decoding. The voice file itself is spooled by Starlette.
+        n = request.headers.get("content-length")
+        if not n or not n.isdigit():
+            raise HTTPException(411, "Cần Content-Length để giới hạn upload")
+        if int(n) > runtime.max_voice_bytes + runtime.max_script_bytes + 500_000:
+            raise HTTPException(413, "File quá lớn")
+        async with request.form(
+            max_files=2, max_fields=5, max_part_size=runtime.max_script_bytes + 20_000
+        ) as form:
+            try:
+                settings = JobSettings.model_validate_json(str(form.get("settings", "{}")))
+            except ValidationError as e:
+                # Error messages only; avoid echoing untrusted input or private script.
+                raise HTTPException(
+                    422, "; ".join(str(x["msg"]) for x in e.errors())[:500]
+                ) from None
+            script = form.get("script", "")
+            script_file = form.get("script_file")
+            if isinstance(script_file, UploadFile):
+                if isinstance(script, str) and script.strip():
+                    raise HTTPException(422, "Chọn một: dán hoặc tải kịch bản.")
+                if Path(script_file.filename or "").suffix.lower() not in (".txt", ".md"):
+                    raise HTTPException(422, "Kịch bản phải là TXT hoặc Markdown.")
+                data = await script_file.read(runtime.max_script_bytes + 1)
+                if len(data) > runtime.max_script_bytes:
+                    raise HTTPException(413, "Kịch bản quá dài")
+                try:
+                    script = data.decode("utf-8-sig")
+                except UnicodeDecodeError:
+                    raise HTTPException(422, "File cần mã hoá UTF-8") from None
+            if not isinstance(script, str):
+                raise HTTPException(422, "Kịch bản không hợp lệ")
+            reference = form.get("voice_file")
+            ext = None
+            if isinstance(reference, UploadFile):
+                if reference.size is not None and reference.size > runtime.max_voice_bytes:
+                    raise HTTPException(413, "File giọng quá lớn")
+                ext = Path(reference.filename or "").suffix.lower()
+                if ext not in SUPPORTED_AUDIO:
+                    raise HTTPException(422, "Định dạng file giọng không hỗ trợ")
+                await reference.seek(0)
+                reference = reference.file
+            else:
+                reference = None
+            try:
+                return await run_in_threadpool(manager.submit, settings, script, reference, ext)
+            except QueueFull as e:
+                raise HTTPException(429, str(e)) from None
+            except ValueError as e:
+                raise HTTPException(422, str(e)) from None
+            except RuntimeError as e:
+                raise HTTPException(503, str(e)) from None
+
+    @app.get("/api/jobs/{job_id}", dependencies=[Depends(authorized)])
+    def status(job_id: str):
+        try:
+            return manager.get(job_id)
+        except KeyError:
+            raise HTTPException(404, "Job không tồn tại") from None
+
+    @app.post("/api/jobs/{job_id}/cancel", dependencies=[Depends(authorized)])
+    def cancel(job_id: str):
+        try:
+            return manager.cancel(job_id)
+        except KeyError:
+            raise HTTPException(404, "Job không tồn tại") from None
+
+    @app.delete("/api/jobs/{job_id}", dependencies=[Depends(authorized)])
+    def delete(job_id: str):
+        try:
+            manager.delete(job_id)
+            return {"deleted": True}
+        except KeyError:
+            raise HTTPException(404, "Job không tồn tại") from None
+        except ValueError as e:
+            raise HTTPException(409, str(e)) from None
+
+    @app.get("/api/jobs/{job_id}/download/{kind}", dependencies=[Depends(authorized)])
+    def download(job_id: str, kind: str):
+        if kind not in ("video", "captions"):
+            raise HTTPException(404)
+        try:
+            p, title = manager.artifact(job_id, kind)
+        except KeyError:
+            raise HTTPException(404, "Không tìm thấy file") from None
+        except ValueError as e:
+            raise HTTPException(409, str(e)) from None
+        safe = re.sub(r"[^\w\- ]", "", title, flags=re.UNICODE).strip()[:70] or "video"
+        return FileResponse(
+            p,
+            filename=safe + (".mp4" if kind == "video" else ".srt"),
+            media_type="video/mp4" if kind == "video" else "application/x-subrip",
+        )
+
+    app.mount("/", StaticFiles(directory=PUBLIC, html=True), name="web")
+    app.state.manager = manager
+    return app
+
+
+def main():
+    import uvicorn
+
+    runtime = get_runtime()
+    host = os.getenv("STUDIO_BIND_HOST", "127.0.0.1")
+    if host not in ("127.0.0.1", "::1", "localhost") and os.getenv("STUDIO_ALLOW_REMOTE") != "1":
+        raise SystemExit(
+            "Remote bind requires STUDIO_ALLOW_REMOTE=1, explicit token, trusted TLS proxy and exact allowed origins."
+        )
+    if host not in ("127.0.0.1", "::1", "localhost") and not os.getenv("STUDIO_WORKER_TOKEN"):
+        raise SystemExit("Remote worker requires explicit STUDIO_WORKER_TOKEN.")
+    port = int(os.getenv("STUDIO_PORT", "8765"))
+    print(f"Video Studio: http://{host}:{port}")
+    print("Worker token (private, don't share):", runtime.token, flush=True)
+    uvicorn.run(create_app(runtime), host=host, port=port, access_log=False)
+
+
+if __name__ == "__main__":
+    main()

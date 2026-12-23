@@ -1,0 +1,498 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>Video Studio — sáng tạo mỗi ngày</title>
+    <meta
+      name="description"
+      content="Vietnamese video production studio: script, voice, animation, private render worker."
+    />
+    <link rel="stylesheet" href="app.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="Video Studio home"
+        ><span class="brand-icon">▶</span
+        ><span
+          >VIDEO<span class="brand-accent">STUDIO</span
+          ><small>LUMREELS × BLENDER</small></span
+        ></a
+      >
+      <div class="top-actions">
+        <div id="workerBadge" class="worker-badge">
+          <span class="status-dot"></span
+          ><span id="workerBadgeText">Chưa kết nối</span>
+        </div>
+        <button id="connectionToggle" type="button" class="btn secondary small">
+          Kết nối worker
+        </button>
+      </div>
+    </header>
+    <div class="frame">
+      <aside class="sidebar">
+        <div class="sidebar-label">WORKSPACE</div>
+        <a href="#create" class="nav-item active"><span>01</span> Tạo video</a>
+        <a href="#animation" class="nav-item"><span>02</span> Kho animation</a>
+        <a href="#voice" class="nav-item"><span>03</span> Giọng đọc</a>
+        <a href="#queue" class="nav-item"
+          ><span>04</span> Hàng đợi
+          <span id="navCount" class="badge">0</span></a
+        >
+        <div class="sidebar-card">
+          <div class="side-kicker">LOCAL-FIRST</div>
+          <strong>Dữ liệu của bạn<br />ở máy render.</strong>
+          <p>
+            Frontend không lưu kịch bản hay giọng mẫu. Render chỉ chạy trên
+            worker được bạn xác thực.
+          </p>
+        </div>
+      </aside>
+      <main id="create">
+        <section id="connectionPanel" class="connection-panel" hidden>
+          <div>
+            <div class="eyebrow">PRIVATE RENDER WORKER</div>
+            <h2>Kết nối máy dựng</h2>
+            <p>
+              Nhập địa chỉ và token riêng do worker cung cấp. Token chỉ giữ
+              trong phiên đang mở, không đưa vào Git hoặc localStorage.
+            </p>
+          </div>
+          <form id="connectionForm" class="connection-form">
+            <label
+              >Địa chỉ worker<input
+                id="workerUrl"
+                type="url"
+                autocomplete="off"
+                placeholder="http://127.0.0.1:8765"
+                required
+            /></label>
+            <label
+              >Worker token<input
+                id="workerToken"
+                type="password"
+                autocomplete="off"
+                placeholder="Token từ terminal"
+                required
+            /></label>
+            <div class="connection-buttons">
+              <button type="submit" id="connectBtn" class="btn primary">
+                Kết nối</button
+              ><button type="button" id="disconnectBtn" class="btn secondary">
+                Ngắt
+              </button>
+            </div>
+          </form>
+          <p id="connectError" class="notice" role="status"></p>
+          <details>
+            <summary>Chưa chạy worker?</summary>
+            <p>
+              Trong repo, chạy <code>./bootstrap.sh</code> một lần, rồi
+              <code>./run-web.sh</code>. Mở địa chỉ terminal hiển thị. Nếu giao
+              diện đang ở Vercel/Render, cấu hình domain đó trong
+              <code>STUDIO_ALLOWED_ORIGINS</code> hoặc mở trực tiếp trang cục
+              bộ.
+            </p>
+          </details>
+        </section>
+        <div class="intro">
+          <div>
+            <div class="eyebrow">STUDIO / NEW PROJECT</div>
+            <h1>Biến câu chuyện<br />thành <span>video.</span></h1>
+            <p>
+              Một luồng sáng tạo, từ kịch bản đến animation, giọng đọc và bản
+              MP4 cuối cùng.
+            </p>
+          </div>
+          <div class="intro-pills">
+            <span>LOCAL RENDER</span><span>NO AUTO-PUBLISH</span>
+          </div>
+        </div>
+        <form id="jobForm" novalidate>
+          <div class="workspace">
+            <section class="panel script-panel">
+              <div class="section-head">
+                <div class="num">01</div>
+                <div>
+                  <h2>Kịch bản</h2>
+                  <p>Nội dung lời đọc và chỉ dẫn phân cảnh.</p>
+                </div>
+                <button type="button" id="exampleBtn" class="text-button">
+                  Thử mẫu ↗
+                </button>
+              </div>
+              <label for="title">Tên dự án</label
+              ><input
+                id="title"
+                name="title"
+                type="text"
+                value=""
+                placeholder="Ví dụ: Ma Xó — phần 2"
+                maxlength="100"
+                required
+              />
+              <div class="editor-label">
+                <label for="script">Lời đọc / Markdown</label
+                ><label for="scriptFile" class="upload-btn"
+                  >↑ Nhập TXT / MD</label
+                ><input
+                  id="scriptFile"
+                  type="file"
+                  accept=".txt,.md,text/plain,text/markdown"
+                  hidden
+                />
+              </div>
+              <textarea
+                id="script"
+                name="script"
+                rows="12"
+                placeholder="Dán kịch bản vào đây...&#10;&#10;Có thể thêm [0:00 – 0:30] hoặc <CHAR>lời thoại nhân vật</CHAR>."
+                maxlength="50000"
+                required
+              ></textarea>
+              <div class="editor-bottom">
+                <span id="scriptStats">0 từ · 0 ký tự</span
+                ><span>Các tiêu đề/SFX được loại khỏi lời đọc</span>
+              </div>
+              <div class="script-help">
+                <span>✦</span>
+                <p>
+                  <strong>Gợi ý:</strong> Chia kịch bản theo đoạn và ghi
+                  <code>&lt;CHAR&gt;...</code> để phân biệt giọng nhân vật. Thời
+                  lượng tự động hoặc chỉnh chính xác ở bên phải.
+                </p>
+              </div>
+            </section>
+            <section class="panel settings-panel">
+              <div class="section-head">
+                <div class="num">02</div>
+                <div>
+                  <h2>Thông số xuất</h2>
+                  <p>Chọn khung và nhịp video.</p>
+                </div>
+              </div>
+              <label>Khung hình</label>
+              <div
+                id="ratioButtons"
+                class="ratio-grid"
+                role="group"
+                aria-label="Tỉ lệ"
+              >
+                <button
+                  type="button"
+                  class="ratio active"
+                  data-ratio="9:16"
+                  aria-pressed="true"
+                >
+                  <i class="ratio-icon portrait"></i><strong>9:16</strong
+                  ><small>Shorts</small>
+                </button>
+                <button
+                  type="button"
+                  class="ratio"
+                  data-ratio="16:9"
+                  aria-pressed="false"
+                >
+                  <i class="ratio-icon landscape"></i><strong>16:9</strong
+                  ><small>YouTube</small>
+                </button>
+                <button
+                  type="button"
+                  class="ratio"
+                  data-ratio="1:1"
+                  aria-pressed="false"
+                >
+                  <i class="ratio-icon square"></i><strong>1:1</strong
+                  ><small>Square</small>
+                </button>
+                <button
+                  type="button"
+                  class="ratio"
+                  data-ratio="4:3"
+                  aria-pressed="false"
+                >
+                  <i class="ratio-icon classic"></i><strong>4:3</strong
+                  ><small>Classic</small>
+                </button>
+                <button
+                  type="button"
+                  class="ratio"
+                  data-ratio="3:4"
+                  aria-pressed="false"
+                >
+                  <i class="ratio-icon tall"></i><strong>3:4</strong
+                  ><small>Feed</small>
+                </button>
+              </div>
+              <div class="columns two">
+                <label
+                  >Độ phân giải<select id="resolution">
+                    <option value="1080p">Full HD · 1080p</option>
+                    <option value="720p">HD · 720p</option>
+                  </select></label
+                >
+                <label
+                  >Khung/giây<select id="fps">
+                    <option value="30">30 fps</option>
+                    <option value="24">24 fps</option>
+                  </select></label
+                >
+              </div>
+              <div class="preview-dim">
+                <div id="shapePreview" aria-hidden="true"></div>
+                <div>
+                  <strong id="dimensionText">1080 × 1920</strong
+                  ><small id="dimensionLabel"
+                    >9:16 · 30 fps · H.264 / AAC</small
+                  >
+                </div>
+              </div>
+              <div class="columns two">
+                <label
+                  >Thời lượng (giây)<input
+                    id="duration"
+                    type="number"
+                    min="3"
+                    max="600"
+                    step="1"
+                    value="30"
+                /></label>
+                <label
+                  >Chất lượng<select id="quality">
+                    <option value="draft">Draft · nhanh</option>
+                    <option value="looks">Looks · cân bằng</option>
+                    <option value="delivery">Delivery · cao</option>
+                  </select></label
+                >
+              </div>
+              <label class="check option"
+                ><input id="autoDuration" type="checkbox" /><span
+                  >Theo kịch bản / giọng đọc</span
+                ></label
+              >
+              <div class="divider"></div>
+              <label class="check option"
+                ><input id="captions" type="checkbox" checked /><span
+                  >Phụ đề tiếng Việt</span
+                ></label
+              >
+              <label class="check option"
+                ><input id="sfx" type="checkbox" checked /><span
+                  >Hiệu ứng âm thanh theo cảnh</span
+                ></label
+              >
+              <label
+                >Nhạc nền<select id="music">
+                  <option value="ambient">Không khí / ambient</option>
+                  <option value="none">Không nhạc</option>
+                </select></label
+              >
+              <label for="backgroundLevel" class="label-row"
+                >Âm lượng nền<span id="levelText">65%</span></label
+              ><input
+                id="backgroundLevel"
+                type="range"
+                min="0"
+                max="100"
+                value="65"
+                step="5"
+              />
+            </section>
+          </div>
+          <section id="animation" class="panel presets-panel">
+            <div class="section-head">
+              <div class="num">03</div>
+              <div>
+                <h2>Animation từ LumReels</h2>
+                <p>Chọn phong cách local adapter, hoặc xem toàn bộ catalog.</p>
+              </div>
+              <span id="catalogCount" class="badge subtle">Chờ worker</span>
+            </div>
+            <div class="preset-toolbar">
+              <input
+                id="presetSearch"
+                type="search"
+                placeholder="Tìm mẫu, thể loại, ID..."
+                aria-label="Tìm animation"
+              /><select id="presetCategory" aria-label="Danh mục">
+                <option value="all">Tất cả nhóm</option></select
+              ><label class="check"
+                ><input id="supportedOnly" type="checkbox" checked /> Chỉ mẫu
+                render local</label
+              >
+            </div>
+            <div
+              id="presets"
+              class="preset-grid"
+              role="group"
+              aria-label="Chọn animation"
+            ></div>
+            <div id="presetFooter" class="preset-footer">
+              Auto chọn một local adapter từ nội dung kịch bản. Các mẫu khác cần
+              viết scene riêng; không tự gọi AI trả phí.
+            </div>
+          </section>
+          <section id="voice" class="panel voice-panel">
+            <div class="section-head">
+              <div class="num">04</div>
+              <div>
+                <h2>Giọng đọc</h2>
+                <p>
+                  Chọn nguồn âm thanh, lời thoại nhân vật và quyền dùng giọng.
+                </p>
+              </div>
+            </div>
+            <div
+              class="provider-grid"
+              role="group"
+              aria-label="Nhà cung cấp giọng"
+            >
+              <button
+                type="button"
+                class="provider active"
+                data-provider="vieneu"
+                aria-pressed="true"
+              >
+                <span class="provider-icon">V</span
+                ><span
+                  ><strong>VieNeu</strong
+                  ><small>Preset tiếng Việt · offline</small></span
+                ><span class="pill green">LOCAL</span>
+              </button>
+              <button
+                type="button"
+                class="provider"
+                data-provider="voice_studio"
+                aria-pressed="false"
+              >
+                <span class="provider-icon">VS</span
+                ><span
+                  ><strong>Voice Studio</strong
+                  ><small>Clone có quyền · offline</small></span
+                ><span class="pill">LOCAL</span>
+              </button>
+              <button
+                type="button"
+                class="provider"
+                data-provider="elevenlabs"
+                aria-pressed="false"
+              >
+                <span class="provider-icon">11</span
+                ><span
+                  ><strong>ElevenLabs</strong
+                  ><small>API · có thể phát sinh phí</small></span
+                ><span id="elevenPill" class="pill warn">CHƯA BẬT</span>
+              </button>
+            </div>
+            <div id="voicePresetFields" class="provider-fields">
+              <label
+                >Giọng preset<select id="voicePreset">
+                  <option>Xuân Vĩnh</option>
+                  <option>Hải Đăng</option>
+                  <option>Phạm Tuyên</option>
+                  <option>Thiện Minh</option>
+                  <option>Trúc Ly</option>
+                  <option>Thanh Bình</option>
+                  <option>Ngọc Huyền</option>
+                  <option>Quỳnh Anh</option>
+                  <option>Đức Trí</option>
+                </select></label
+              >
+              <p class="muted">
+                Đọc trên worker bằng VieNeu; không gửi kịch bản ra dịch vụ khác.
+              </p>
+            </div>
+            <div id="voiceCloneFields" class="provider-fields" hidden>
+              <label
+                >File giọng mẫu (10–180 giây, tối đa 30 MB)<input
+                  id="voiceFile"
+                  type="file"
+                  accept=".wav,.mp3,.m4a,.ogg,.webm,.opus,.oga,audio/*" /></label
+              ><label class="check consent"
+                ><input id="voiceConsent" type="checkbox" /> Tôi sở hữu giọng
+                này hoặc đã được người nói cho phép nhân bản giọng.</label
+              >
+              <p class="muted">
+                Mẫu và embedding chỉ lưu trong thư mục job riêng trên worker.
+              </p>
+            </div>
+            <div id="elevenFields" class="provider-fields" hidden>
+              <div class="columns two">
+                <label
+                  >Voice ID<input
+                    id="elevenVoice"
+                    placeholder="Voice ID từ ElevenLabs"
+                    autocomplete="off" /></label
+                ><label
+                  >Model<select id="elevenModel">
+                    <option value="eleven_multilingual_v2">
+                      Multilingual v2
+                    </option>
+                    <option value="eleven_v3">Eleven v3</option>
+                    <option value="eleven_flash_v2_5">Flash v2.5</option>
+                    <option value="eleven_turbo_v2_5">Turbo v2.5</option>
+                  </select></label
+                >
+              </div>
+              <label class="check consent"
+                ><input id="elevenConsent" type="checkbox" /> Tôi đồng ý gửi lời
+                đọc đến ElevenLabs và sử dụng credits cho job này (có thể tính
+                phí).</label
+              >
+              <p id="elevenHint" class="muted">
+                API key chỉ cấu hình trên worker (ELEVENLABS_API_KEY), không
+                nhập ở web.
+              </p>
+            </div>
+          </section>
+          <div class="submit-bar">
+            <div>
+              <strong id="submitSummary">9:16 · 1080p · 30 fps · Auto</strong
+              ><small id="submitNote"
+                >Kết nối worker để bắt đầu dựng video.</small
+              >
+            </div>
+            <button type="submit" id="submitBtn" class="btn primary render-btn">
+              ▶ Tạo video
+            </button>
+          </div>
+          <div id="formError" role="alert" class="error-box" hidden></div>
+        </form>
+        <section id="queue" class="panel queue-panel">
+          <div class="section-head">
+            <div class="num">05</div>
+            <div>
+              <h2>Hàng đợi render</h2>
+              <p>Tiến độ thực, kiểm tra MP4 và tải file.</p>
+            </div>
+            <button type="button" id="refreshBtn" class="btn secondary small">
+              ↻ Cập nhật
+            </button>
+          </div>
+          <div id="jobList" class="job-list">
+            <div class="empty">
+              <span>◇</span><strong>Chưa có job</strong>
+              <p>Kết nối worker và gửi kịch bản để dựng video.</p>
+            </div>
+          </div>
+          <div id="previewArea" class="video-preview" hidden>
+            <div class="label-row">
+              <strong id="previewTitle">Video</strong
+              ><button type="button" id="closePreview" class="text-button">
+                Đóng ×
+              </button>
+            </div>
+            <video id="previewVideo" controls playsinline></video>
+          </div>
+        </section>
+        <footer>
+          Video Studio · LumReels + Blender + HyperFrames · không tự xuất bản /
+          không lưu dữ liệu ở frontend.
+        </footer>
+      </main>
+    </div>
+    <div id="toast" class="toast" role="status" hidden></div>
+    <script src="app.js" defer></script>
+  </body>
+</html>

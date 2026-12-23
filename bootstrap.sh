@@ -14,7 +14,7 @@ git -C "$RUNTIME_ROOT/lumreels" fetch --depth 1 origin "$LUM_COMMIT"
 git -C "$RUNTIME_ROOT/lumreels" checkout --detach "$LUM_COMMIT"
 (cd "$RUNTIME_ROOT/lumreels" && npm ci --ignore-scripts --no-audit --no-fund && node engine/setup.mjs)
 "$PYTHON" -m venv "$RUNTIME_ROOT/voice"
-"$RUNTIME_ROOT/voice/bin/python" -m pip install --disable-pip-version-check -r requirements.txt
+"$RUNTIME_ROOT/voice/bin/python" -m pip install --disable-pip-version-check -r requirements.txt -r requirements-web.txt
 (cd "$RUNTIME_ROOT/lumreels" && node_modules/.bin/browsers install "chrome-headless-shell@$CHROME_BUILD" --path "$RUNTIME_ROOT/chrome")
 HF_HOME="$RUNTIME_ROOT/models" HF_HUB_DISABLE_TELEMETRY=1 HF_HUB_DISABLE_XET=1 "$RUNTIME_ROOT/voice/bin/python" prefetch_models.py
 echo "Ready. Use ./run-video.sh <script.md> <output.mp4>"
