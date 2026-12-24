@@ -136,8 +136,13 @@ class JobManager:
                 "Worker chưa sẵn sàng. Chạy bootstrap.sh và kiểm tra Blender/FFmpeg/Chrome."
             )
         if self.runtime.lite:
-            if reference is not None or settings.voice_provider != "piper":
-                raise ValueError("Worker Lite chỉ hỗ trợ Piper preset tiếng Việt.")
+            if reference is not None or settings.voice_provider not in {
+                "piper",
+                "silent",
+            }:
+                raise ValueError(
+                    "Worker Lite chỉ hỗ trợ Piper hoặc bản nháp không âm thanh."
+                )
             if (
                 settings.resolution != "720p"
                 or settings.fps != 24
@@ -152,8 +157,10 @@ class JobManager:
                 split_script(script)
             except ValueError:
                 raise ValueError("Worker Lite cần 1–90 từ lời đọc.") from None
-        elif settings.voice_provider == "piper":
-            raise ValueError("Piper chỉ được bật trên worker Lite.")
+        elif settings.voice_provider in {"piper", "silent"}:
+            raise ValueError(
+                "Piper và bản nháp không âm thanh chỉ được bật trên worker Lite."
+            )
         if settings.voice_provider == "elevenlabs" and not self.runtime.eleven_enabled:
             raise RuntimeError("ElevenLabs chưa được bật và cấu hình ở worker.")
         if settings.voice_provider == "voice_studio" and reference is None:
@@ -277,6 +284,8 @@ class JobManager:
                 "--background-level",
                 settings.background_level,
             ]
+            if settings.voice_provider == "silent":
+                a += ["--visual-only"]
             if settings.duration is not None:
                 a += ["--duration", settings.duration]
             if not settings.captions:

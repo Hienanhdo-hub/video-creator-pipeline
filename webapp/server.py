@@ -1,6 +1,8 @@
 """FastAPI worker and same-origin Vercel-compatible static studio."""
 
+import base64
 import contextlib
+import io
 import json
 import os
 import re
@@ -18,6 +20,8 @@ from .models import JobSettings
 from .manager import JobManager, QueueFull
 from studio_options import PROFILES, RATIOS, dimensions, style_data
 from lite_render import LITE_STYLES, MAX_SECONDS, MAX_WORDS
+from story_lite import plan_shots, split_script, render_frame
+from dataclasses import asdict
 
 PUBLIC = ROOT / "web" / "public"
 SUPPORTED_AUDIO = {".wav", ".mp3", ".m4a", ".ogg", ".webm", ".oga", ".opus"}
@@ -92,6 +96,7 @@ def create_app(runtime=None):
                 "vieneu": runtime.ready and not runtime.lite,
                 "voice_studio": runtime.ready and not runtime.lite,
                 "piper": runtime.ready and runtime.lite,
+                "silent": runtime.ready and runtime.lite,
                 "elevenlabs": runtime.eleven_enabled,
             },
             "formats": [
@@ -107,6 +112,8 @@ def create_app(runtime=None):
             "fps": [24] if runtime.lite else [24, 30],
             "max_seconds": MAX_SECONDS if runtime.lite else 600,
             "qualities": ["draft"] if runtime.lite else ["draft", "looks", "delivery"],
+            "storyboard": runtime.lite,
+            "sound_design": not runtime.lite,
         }
 
     @app.get("/api/catalog", dependencies=[Depends(authorized)])
@@ -120,9 +127,9 @@ def create_app(runtime=None):
                 if item["supported"]:
                     item["profile"][
                         "description"
-                    ] += " · Lite vector adaptation (không chạy LumReels engine)."
+                    ] += " · Lite minh hoạ 2.5D theo phân cảnh (không chạy LumReels engine)."
             return {
-                "source": "Pinned LumReels metadata; Lite vector adaptations",
+                "source": "Pinned LumReels metadata; Lite narrative illustration adaptations",
                 "count": len(result),
                 "local_count": len(LITE_STYLES),
                 "styles": result,
@@ -166,6 +173,61 @@ def create_app(runtime=None):
         if not path.is_file():
             raise HTTPException(404)
         return FileResponse(path, media_type="image/webp")
+
+    @app.post("/api/storyboard", dependencies=[Depends(authorized)])
+    async def preview_storyboard(request: Request):
+        if not runtime.lite:
+            raise HTTPException(422, "Storyboard preview is currently Lite only")
+        n = request.headers.get("content-length", "")
+        if not n.isdigit() or int(n) > runtime.max_script_bytes + 2048:
+            raise HTTPException(413, "Kịch bản quá dài")
+        try:
+            raw = await request.json()
+            script = raw.get("script", "")
+            if (
+                not isinstance(script, str)
+                or len(script.encode("utf-8")) > runtime.max_script_bytes
+            ):
+                raise ValueError()
+            style = raw.get("style", "auto")
+            if style not in LITE_STYLES | {"auto"}:
+                raise ValueError()
+            if style == "auto":
+                style = (
+                    "025"
+                    if re.search(r"làng|ma|đêm|truyền thuyết", script.lower())
+                    else "003"
+                )
+            ratio = raw.get("ratio", "9:16")
+            if ratio not in RATIOS:
+                raise ValueError()
+            W, H = dimensions(ratio, "720p")
+            w, h = max(2, W // 3), max(2, H // 3)
+
+            def build():
+                shots = plan_shots(split_script(script))
+                result = []
+                for i, shot in enumerate(shots):
+                    item = asdict(shot)
+                    if i < 12:
+                        data = io.BytesIO()
+                        render_frame(w, h, shot, style, 1.1, 0.55).save(
+                            data, format="JPEG", quality=76
+                        )
+                        item["image"] = "data:image/jpeg;base64," + base64.b64encode(
+                            data.getvalue()
+                        ).decode("ascii")
+                    result.append(item)
+                return {
+                    "shots": result,
+                    "style": style,
+                    "preview_count": min(12, len(shots)),
+                }
+
+            return await run_in_threadpool(build)
+
+        except (ValueError, AttributeError, TypeError):
+            raise HTTPException(422, "Worker Lite cần 1–90 từ lời đọc.") from None
 
     @app.get("/api/jobs", dependencies=[Depends(authorized)])
     def jobs():

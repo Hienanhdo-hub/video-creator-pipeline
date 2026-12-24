@@ -16,7 +16,9 @@ class JobSettings(BaseModel):
     fps: Literal[24, 30] = 30
     quality: Literal["draft", "looks", "delivery"] = "draft"
     style: str = "auto"
-    voice_provider: Literal["vieneu", "voice_studio", "elevenlabs", "piper"] = "vieneu"
+    voice_provider: Literal[
+        "vieneu", "voice_studio", "elevenlabs", "piper", "silent"
+    ] = "vieneu"
     voice: str = Field(default="Xuân Vĩnh", min_length=1, max_length=80)
     voice_consent: bool = False
     eleven_voice_id: str = Field(default="", max_length=80)

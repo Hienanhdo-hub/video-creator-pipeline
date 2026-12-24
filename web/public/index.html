@@ -3,21 +3,21 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="color-scheme" content="dark" />
-    <title>Video Studio — sáng tạo mỗi ngày</title>
+    <meta name="color-scheme" content="light" />
+    <title>Petite Studio · Video của bạn</title>
     <meta
       name="description"
       content="Vietnamese video production studio: script, voice, animation, private render worker."
     />
-    <link rel="stylesheet" href="app.css" />
+    <link rel="stylesheet" href="app.css?v=petite2" />
   </head>
   <body>
     <header class="topbar">
       <a class="brand" href="#" aria-label="Video Studio home"
-        ><span class="brand-icon">▶</span
+        ><span class="brand-icon" aria-hidden="true"><svg viewBox="0 0 40 40" fill="none"><path d="M20 18C6 4 2 7 4 17c2 8 8 6 16 2m0-1C34 4 38 7 36 17c-2 8-8 6-16 2M18 22l-5 12 6-3 3 4 2-12" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="20" cy="19" r="3" fill="currentColor"/></svg></span
         ><span
-          >VIDEO<span class="brand-accent">STUDIO</span
-          ><small>LUMREELS × BLENDER</small></span
+          >petite<span class="brand-accent"> studio</span
+          ><small>YOUR LITTLE FILM ATELIER</small></span
         ></a
       >
       <div class="top-actions">
@@ -32,16 +32,17 @@
     </header>
     <div class="frame">
       <aside class="sidebar">
-        <div class="sidebar-label">WORKSPACE</div>
-        <a href="#create" class="nav-item active"><span>01</span> Tạo video</a>
-        <a href="#animation" class="nav-item"><span>02</span> Kho animation</a>
-        <a href="#voice" class="nav-item"><span>03</span> Giọng đọc</a>
+        <div class="sidebar-label">GÓC SÁNG TẠO</div>
+        <a href="#create" class="nav-item active"><span>✎</span> Bản thảo</a>
+        <a href="#storyboard" class="nav-item"><span>▤</span> Phân cảnh</a>
+        <a href="#animation" class="nav-item"><span>✧</span> Phong cách</a>
+        <a href="#voice" class="nav-item"><span>♫</span> Giọng đọc</a>
         <a href="#queue" class="nav-item"
-          ><span>04</span> Hàng đợi
+          ><span>♡</span> Hàng đợi
           <span id="navCount" class="badge">0</span></a
         >
         <div class="sidebar-card">
-          <div class="side-kicker">LOCAL-FIRST</div>
+          <div class="side-kicker">RIÊNG TƯ ♡</div>
           <strong>Dữ liệu của bạn<br />ở máy render.</strong>
           <p>
             Frontend không lưu kịch bản hay giọng mẫu. Render chỉ chạy trên
@@ -97,29 +98,30 @@
           </details>
         </section>
         <div class="intro">
-          <div>
-            <div class="eyebrow">STUDIO / NEW PROJECT</div>
-            <h1>Biến câu chuyện<br />thành <span>video.</span></h1>
-            <p>
-              Một luồng sáng tạo, từ kịch bản đến animation, giọng đọc và bản
-              MP4 cuối cùng.
-            </p>
+          <div class="intro-copy">
+            <div class="eyebrow">✧ &nbsp; ATELIER NO. 02 &nbsp; · &nbsp; KỂ CHUYỆN BẰNG HÌNH ẢNH</div>
+            <h1>Một câu chuyện,<br /> <em>một thước phim.</em></h1>
+            <p>Viết những điều bạn muốn kể. Petite Studio chia nhịp câu chuyện, dựng khung cảnh và nhân vật, để mỗi cảnh có một ý nghĩa riêng.</p>
+            <div class="intro-pills"><span>♡ Không tự đăng</span><span>✧ Dựng riêng tư</span></div>
           </div>
-          <div class="intro-pills">
-            <span>LOCAL RENDER</span><span>NO AUTO-PUBLISH</span>
+          <div class="hero-art" aria-hidden="true">
+            <div class="hero-film"><div class="hero-moon"></div><div class="hero-hill"></div><div class="hero-house"><i></i></div><div class="hero-person"></div><span>the art of storytelling</span></div>
+            <div class="hero-tag">made with care ♡</div>
+            <div class="hero-ribbon">୨୧</div>
           </div>
         </div>
+        <div class="workflow" aria-label="Quy trình dựng phim"><span><b>01</b> Viết lời kể</span><span><b>02</b> Duyệt phân cảnh</span><span><b>03</b> Phong cách &amp; giọng</span><span><b>04</b> Xuất phim</span></div>
         <form id="jobForm" novalidate>
           <div class="workspace">
             <section class="panel script-panel">
               <div class="section-head">
                 <div class="num">01</div>
                 <div>
-                  <h2>Kịch bản</h2>
+                  <h2>Bản thảo của bạn</h2>
                   <p>Nội dung lời đọc và chỉ dẫn phân cảnh.</p>
                 </div>
                 <button type="button" id="exampleBtn" class="text-button">
-                  Thử mẫu ↗
+                  Mẫu truyện ♡
                 </button>
               </div>
               <label for="title">Tên dự án</label
@@ -153,14 +155,13 @@
               ></textarea>
               <div class="editor-bottom">
                 <span id="scriptStats">0 từ · 0 ký tự</span
-                ><span>Các tiêu đề/SFX được loại khỏi lời đọc</span>
+                ><span>Chỉ đếm lời đọc, không tính các chỉ dẫn</span>
               </div>
               <div class="script-help">
                 <span>✦</span>
                 <p>
-                  <strong>Gợi ý:</strong> Chia kịch bản theo đoạn và ghi
-                  <code>&lt;CHAR&gt;...</code> để phân biệt giọng nhân vật. Thời
-                  lượng tự động hoặc chỉnh chính xác ở bên phải.
+                  <strong>Gợi ý:</strong> Chia thành từng hành động một. Ghi
+                  <code>&lt;CHAR&gt;...</code> để đánh dấu lời thoại. Lite dùng một giọng; Full có hỗ trợ lời thoại khác giọng.
                 </p>
               </div>
             </section>
@@ -277,29 +278,36 @@
                   >Phụ đề tiếng Việt</span
                 ></label
               >
-              <label class="check option"
-                ><input id="sfx" type="checkbox" checked /><span
+              <label class="check option full-audio"
+                ><input id="sfx" type="checkbox" /><span
                   >Hiệu ứng âm thanh theo cảnh</span
                 ></label
               >
-              <label
+              <label class="full-audio"
                 >Nhạc nền<select id="music">
-                  <option value="ambient">Không khí / ambient</option>
                   <option value="none">Không nhạc</option>
+                  <option value="ambient">Không khí / ambient</option>
                 </select></label
               >
-              <label for="backgroundLevel" class="label-row"
+              <label for="backgroundLevel" class="label-row full-audio"
                 >Âm lượng nền<span id="levelText">65%</span></label
               ><input
                 id="backgroundLevel"
+                class="full-audio"
                 type="range"
                 min="0"
                 max="100"
                 value="65"
                 step="5"
               />
+              <p id="liteAudioNote" class="muted" hidden>Lite chỉ ghép lời đọc được chọn hoặc xuất bản nháp im lặng; không tự tạo nhạc/SFX.</p>
             </section>
           </div>
+          <section id="storyboard" class="panel storyboard-panel">
+            <div class="section-head"><div class="num">♡</div><div><h2>Cuốn sổ phân cảnh</h2><p>Kiểm tra cảnh, hành động và góc máy trước khi dựng. Hình xem thử là từ renderer Lite, không phải ảnh AI.</p></div><button id="planBtn" type="button" class="btn secondary small">Xem phân cảnh ✧</button></div>
+            <p id="planStatus" class="muted" role="status">Nhập kịch bản, kết nối worker Lite rồi xem storyboard. Không tạo job, không dùng credits.</p>
+            <div id="shotGrid" class="shot-grid"></div>
+          </section>
           <section id="animation" class="panel presets-panel">
             <div class="section-head">
               <div class="num">03</div>
@@ -367,13 +375,16 @@
                 aria-pressed="false"
                 hidden
               >
-                <span class="provider-icon">P</span
+                <span class="provider-icon">P</span>
                 ><span
                   ><strong>Piper Lite</strong
                   ><small
                     >Preset tiếng Việt · offline · Free worker</small
                   ></span
                 ><span class="pill green">LITE</span>
+              </button>
+              <button type="button" class="provider" data-provider="silent" aria-pressed="false" hidden>
+                <span class="provider-icon">✧</span><span><strong>Nháp hình ảnh</strong><small>Không âm thanh · duyệt diễn xuất</small></span><span class="pill">LITE</span>
               </button>
               <button
                 type="button"
@@ -424,6 +435,7 @@
                 Không gửi lời đọc tới API.
               </p>
             </div>
+            <div id="voiceSilentFields" class="provider-fields" hidden><p class="muted">Bản xem trước không âm thanh, phụ đề ước tính theo nhịp câu. Dùng để duyệt hình trước khi dựng bản có lời đọc.</p></div>
             <div id="voiceCloneFields" class="provider-fields" hidden>
               <label
                 >File giọng mẫu (10–180 giây, tối đa 30 MB)<input
@@ -476,7 +488,7 @@
               >
             </div>
             <button type="submit" id="submitBtn" class="btn primary render-btn">
-              ▶ Tạo video
+              ♡ Tạo video
             </button>
           </div>
           <div id="formError" role="alert" class="error-box" hidden></div>
@@ -509,12 +521,11 @@
           </div>
         </section>
         <footer>
-          Video Studio · LumReels + Blender + HyperFrames · không tự xuất bản /
-          không lưu dữ liệu ở frontend.
+          Petite Studio ♡ · LumReels catalog &amp; hai profile dựng · không tự đăng hoặc lưu lời kể ở frontend.
         </footer>
       </main>
     </div>
     <div id="toast" class="toast" role="status" hidden></div>
-    <script src="app.js" defer></script>
+    <script src="app.js?v=petite2" defer></script>
   </body>
 </html>

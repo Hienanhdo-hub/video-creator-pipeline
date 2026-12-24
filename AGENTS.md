@@ -9,3 +9,5 @@ Operate the local Video Creator Pipeline. For each user script, make a new local
 5. Render via LumReels/HyperFrames. Inspect representative frames, title, subtitle diacritics, climax and ending. Listen to narrator/character if audio tools permit; report what couldn't be verified. Validate FFmpeg full decode and FFprobe for 1080x1920, 30fps, audio, expected length.
 6. Return requested video as attachment with concise deviations. Never publish without independent explicit authorization.
 7. Only commit original code/docs/tests. Never commit .runtime, jobs, models, MP4/audio, sample embeddings, private scripts or credentials. Verify repository, visibility, branch and commit before saying pushed.
+
+Lite: use the authenticated storyboard to review shot meaning before export, exclude stage directions from speech and character tags from literal reading. Keep exports clean (no scene counters or narrator badges), show subtitles only while their cues are active, and use `--visual-only` for a silent check without invoking narration. Lite does not synthesize music or SFX; do not claim Full or native LumReels capability in Lite.

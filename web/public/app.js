@@ -22,6 +22,9 @@ const state = {
   poll: null,
   previewURL: null,
   submitting: false,
+  refreshing: false,
+  connecting: false,
+  planVersion: 0,
 };
 const fallback = [
   [
@@ -112,6 +115,7 @@ async function api(path, options = {}) {
     credentials: "omit",
     cache: "no-store",
     redirect: "error",
+    signal: options.signal,
   });
   if (!res.ok) {
     let data;
@@ -119,19 +123,36 @@ async function api(path, options = {}) {
       data = await res.json();
     } catch {}
     let d = data?.detail;
-    throw Error(typeof d === "string" ? d : "Worker trả lỗi " + res.status);
+    const err = Error(typeof d === "string" ? d : "Worker trả lỗi " + res.status);
+    err.status = res.status;
+    throw err;
   }
   return options.blob ? res.blob() : res.json();
 }
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function connect(event) {
   event?.preventDefault();
-  $("connectError").textContent = "";
+  if (state.connecting) return;
+  state.connecting = true;
+  $("connectError").textContent = "Đang đánh thức máy dựng miễn phí… có thể mất khoảng 1 phút.";
   $("connectBtn").disabled = true;
+  $("disconnectBtn").disabled = true;
   try {
     state.url = normalizeURL($("workerUrl").value.trim());
     state.token = $("workerToken").value.trim();
     if (!state.token) throw Error("Nhập worker token.");
-    const config = await api("/api/config", { connecting: true });
+    let config;
+    for (let attempt=0; attempt<3; attempt++) {
+      try {
+        config=await api("/api/config", {connecting:true,signal:AbortSignal.timeout(30000)});
+        break;
+      } catch(err) {
+        if (err.status && ![502,503,504].includes(err.status)) throw err;
+        if (attempt===2) throw err;
+        $("connectError").textContent=`Đang khởi động worker… thử lại ${attempt+2}/3. Không cần nhập token lại.`;
+        await wait(2500);
+      }
+    }
     state.config = config;
     state.connected = true;
     state.ready = config.ready;
@@ -156,8 +177,7 @@ async function connect(event) {
       : "Worker online nhưng chưa đủ công cụ; chạy bootstrap.sh.";
     await loadCatalog();
     await refreshJobs();
-    clearInterval(state.poll);
-    state.poll = setInterval(() => refreshJobs(true), 2200);
+    schedulePoll();
     if (state.ready) {
       $("connectionPanel").hidden = true;
       toast("Worker đã xác thực và sẵn sàng.");
@@ -170,16 +190,19 @@ async function connect(event) {
         ? "Không kết nối được. Kiểm tra worker, HTTPS/CORS hoặc mở giao diện cục bộ."
         : e.message;
   } finally {
+    state.connecting = false;
     $("connectBtn").disabled = false;
+    $("disconnectBtn").disabled = false;
   }
 }
 function disconnect(show = true) {
-  clearInterval(state.poll);
+  clearTimeout(state.poll);
   state.poll = null;
   state.token = "";
   state.connected = false;
   state.ready = false;
   state.config = null;
+  invalidatePlan();
   applyCapabilities();
   state.jobs = [];
   for (const u of state.thumbs.values()) URL.revokeObjectURL(u);
@@ -300,6 +323,7 @@ function addPresetCard(container, p) {
     state.style = p.id;
     renderPresets();
     updateSummary();
+    invalidatePlan();
   });
   container.append(b);
 }
@@ -375,7 +399,7 @@ function applyCapabilities() {
   const notice = $("profileNotice");
   notice.hidden = !lite;
   notice.textContent = lite
-    ? "FREE LITE · 720p / 24fps / tối đa 30s, 90 từ. Minh họa vector động, Piper offline. Không chạy Blender, LumReels engine, clone hoặc ElevenLabs. Tải file ngay; Render có thể xoá job khi ngủ."
+    ? "LITE MIỄN PHÍ · 720p / 24fps / tối đa 30s, 90 từ lời đọc. Phân cảnh có nhân vật & góc máy, minh hoạ 2.5D theo luật từ khóa. Không phải AI text-to-video hay LumReels engine. Tải file ngay; Render có thể xoá job khi ngủ."
     : "";
   for (const id of ["resolution", "fps", "quality"]) {
     const control = $(id);
@@ -390,14 +414,19 @@ function applyCapabilities() {
   if (lite && Number($("duration").value) > 30) $("duration").value = 30;
   document.querySelectorAll(".provider").forEach((b) => {
     const provider = b.dataset.provider;
-    b.hidden = provider === "piper" && !lite;
+    b.hidden = ["piper","silent"].includes(provider) && !lite;
     b.disabled = !!cfg && !cfg.providers[provider];
   });
-  if (lite) selectProvider("piper");
-  else if (
-    state.provider === "piper" ||
+  document.querySelectorAll(".full-audio").forEach(n=>n.hidden=!!lite);
+  $("liteAudioNote").hidden=!lite;
+  if (lite) { $("music").value="none"; $("sfx").checked=false; if(!["piper","silent"].includes(state.provider)||!cfg.providers[state.provider]) selectProvider("piper"); }
+  $("planBtn").disabled = !cfg?.storyboard;
+  if (!cfg?.storyboard) $("planStatus").textContent="Kết nối worker Lite để xem bảng phân cảnh và khung hình thật.";
+  scriptStats();
+  if (!lite && (
+    ["piper","silent"].includes(state.provider) ||
     (cfg && !cfg.providers[state.provider])
-  )
+  ))
     selectProvider("vieneu");
 }
 function selectProvider(provider) {
@@ -410,6 +439,7 @@ function selectProvider(provider) {
   });
   $("voicePresetFields").hidden = provider !== "vieneu";
   $("voicePiperFields").hidden = provider !== "piper";
+  $("voiceSilentFields").hidden = provider !== "silent";
   $("voiceCloneFields").hidden = provider !== "voice_studio";
   $("elevenFields").hidden = provider !== "elevenlabs";
   updateSummary();
@@ -425,7 +455,7 @@ function updateSummary() {
     f = $("fps").value;
   $("dimensionText").textContent = w + " × " + h;
   $("dimensionLabel").textContent =
-    state.ratio + " · " + f + " fps · H.264 / AAC";
+    state.ratio + " · " + f + " fps · " + (state.provider === "silent" ? "H.264 · im lặng" : "H.264 / AAC");
   const shape = $("shapePreview"),
     max = 44;
   shape.style.width = (max * w) / Math.max(w, h) + "px";
@@ -446,18 +476,49 @@ function updateSummary() {
           ? "Piper Lite offline"
           : state.provider === "voice_studio"
             ? "Voice Studio local"
-            : "ElevenLabs")
+            : state.provider === "silent" ? "Bản nháp không âm thanh" : "ElevenLabs")
     : "Kết nối worker để bắt đầu dựng video.";
   $("duration").disabled = $("autoDuration").checked;
   $("submitBtn").disabled = state.submitting;
 }
+// Keep equivalent to story_lite.spoken_text; the server remains authoritative.
+function spokenText(raw) {
+  return raw.replace(/\[(?:Chuyển sang giọng nhân vật|Quay lại giọng kể)[^\]]*\]/gi, "")
+    .replace(/<\/?(?:CHAR|NARRATOR|VOICE)(?:\s[^>]*)?>/gi, "")
+    .split(/\r?\n/).map(v=>v.trim().replace(/\*\*/g,""))
+    .filter(v=>v&&!/^(?:#|\[\d+:\d+|[*(\s]*(?:SFX|BGM|MUSIC|SCENE|CẢNH|HÌNH ẢNH)\s*:)/i.test(v))
+    .map(v=>v.replace(/^\s*(?:NGƯỜI KỂ|NARRATOR|CHAR|LỜI THOẠI)\s*:\s*/i,""))
+    .join(" ").trim();
+}
+function spokenCount(raw) { const t=spokenText(raw); return t ? t.split(/\s+/).length : 0; }
 function scriptStats() {
-  let t = $("script").value;
-  $("scriptStats").textContent =
-    (t.trim() ? t.trim().split(/\s+/).length : 0) +
-    " từ · " +
-    t.length +
-    " ký tự";
+  const t = $("script").value;
+  const n=spokenCount(t), limit=state.config?.profile==="lite"?" / 90":"";
+  $("scriptStats").textContent=n+limit+" từ lời đọc · "+t.length+" ký tự";
+  $("scriptStats").classList.toggle("over-limit",state.config?.profile==="lite"&&n>90);
+}
+function invalidatePlan() {
+  state.planVersion++;
+  $("shotGrid").replaceChildren();
+  $("planStatus").textContent=state.config?.storyboard?"Kịch bản hoặc phong cách đã đổi. Xem phân cảnh mới để cập nhật.":"Kết nối worker Lite để xem bảng phân cảnh và khung hình thật.";
+}
+async function plan() {
+  const script=$("script").value;
+  if (!state.config?.storyboard) { $("connectionPanel").hidden=false;return; }
+  const n=spokenCount(script);
+  if (n<1||n>90) { $("planStatus").textContent="Cần 1–90 từ lời đọc (không tính chỉ dẫn).";return; }
+  const version=++state.planVersion, btn=$("planBtn");
+  btn.disabled=true;$("planStatus").textContent="Đang chia nhịp và dựng khung hình thử…";$("shotGrid").replaceChildren();
+  try {
+    const result=await api("/api/storyboard",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({script, style:state.style,ratio:state.ratio})});
+    if (version!==state.planVersion) return;
+    $("planStatus").textContent=`${result.shots.length} cảnh · ${result.preview_count} khung hình thử · Phân cảnh theo luật nội dung, chưa phải thời gian khớp lời đọc.`;
+    result.shots.forEach((shot,i)=>{
+      const card=el("article","shot-card"), visual=el("div","shot-image"), body=el("div");
+      if(typeof shot.image==="string"&&shot.image.startsWith("data:image/jpeg;base64,")){const img=el("img");img.alt=shot.note;img.src=shot.image;visual.append(img);}else visual.append(el("span","","✧"));
+      body.append(el("small","shot-index",`CẢNH ${String(i+1).padStart(2,"0")}`),el("b","",shot.note),el("p","",shot.text));card.append(visual,body);$("shotGrid").append(card);
+    });
+  }catch(e){if(version===state.planVersion) $("planStatus").textContent=e.message;}finally{btn.disabled=!state.config?.storyboard;}
 }
 async function scriptFile() {
   const f = $("scriptFile").files[0];
@@ -470,6 +531,7 @@ async function scriptFile() {
     $("script").value = await f.text();
     if (!$("title").value) $("title").value = f.name.replace(/\.[^.]+$/, "");
     scriptStats();
+    invalidatePlan();
     formError("");
   } catch {
     formError("Không đọc được file");
@@ -493,8 +555,8 @@ function settings() {
     eleven_model: $("elevenModel").value,
     external_voice_approved: $("elevenConsent").checked,
     captions: $("captions").checked,
-    music: $("music").value,
-    sound_effects: $("sfx").checked,
+    music: state.config?.profile==="lite" ? "none" : $("music").value,
+    sound_effects: state.config?.profile==="lite" ? false : $("sfx").checked,
     background_level: Number($("backgroundLevel").value) / 100,
   };
 }
@@ -522,8 +584,8 @@ async function submit(event) {
     formError("Thời lượng 3–" + (state.config?.max_seconds || 600) + " giây.");
     return;
   }
-  if (state.config.profile === "lite" && script.split(/\s+/).length > 90) {
-    formError("Worker Lite tối đa 90 từ.");
+  if (state.config.profile === "lite" && (spokenCount(script) < 1 || spokenCount(script) > 90)) {
+    formError("Worker Lite cần 1–90 từ lời đọc, không tính chỉ dẫn.");
     return;
   }
   if (
@@ -555,6 +617,7 @@ async function submit(event) {
     const job = await api("/api/jobs", { method: "POST", body: form });
     toast("Đã tạo job: " + job.title);
     await refreshJobs();
+    schedulePoll();
     $("queue").scrollIntoView({ behavior: "smooth", block: "start" });
   } catch (e) {
     formError(e.message);
@@ -571,14 +634,23 @@ const labels = {
   failed: "Lỗi",
   cancelled: "Đã huỷ",
 };
+function schedulePoll() {
+  clearTimeout(state.poll);state.poll=null;
+  if(state.connected&&state.jobs.some(j=>["running","queued","cancelling"].includes(j.status)))
+    state.poll=setTimeout(()=>refreshJobs(true),2800);
+}
 async function refreshJobs(silent = false) {
-  if (!state.connected) return;
+  if (!state.connected || state.refreshing) return;
+  state.refreshing = true;
   try {
     const r = await api("/api/jobs");
+    if (!state.connected) return;
     state.jobs = r.jobs || [];
     renderJobs();
   } catch (e) {
     if (!silent) toast(e.message);
+  } finally {
+    state.refreshing=false;schedulePoll();
   }
 }
 function renderJobs() {
@@ -759,15 +831,17 @@ async function initialize() {
   $("connectionForm").onsubmit = connect;
   $("disconnectBtn").onclick = () => disconnect();
   $("jobForm").onsubmit = submit;
-  $("script").addEventListener("input", scriptStats);
+  $("script").addEventListener("input", ()=>{scriptStats(); invalidatePlan();});
+  $("planBtn").onclick=plan;
+  $("planBtn").disabled=true;
   $("scriptFile").onchange = scriptFile;
   $("exampleBtn").onclick = () => {
-    $("title").value = "Đêm làng";
-    $("script").value =
-      "[0:00 – 0:08] CHUYỆN NHỎ BÊN ĐÈN\nĐêm ở làng nhỏ thật yên bình. Một người thắp đèn dầu, ngồi cạnh cửa sổ và nghe tiếng gió thổi qua mái nhà.";
-    $("duration").value = state.config?.profile === "lite" ? 15 : 8;
+    $("title").value = "Tiếng gõ cửa lúc nửa đêm";
+    $("script").value = "Ở một ngôi làng nhỏ, người già dặn rằng nếu nghe ba tiếng gõ cửa lúc nửa đêm, đừng lên tiếng.\n\nNam nghe tiếng mẹ gọi ngoài cửa. Nhưng cậu quay sang, thấy mẹ vẫn đang ngủ.\n\nBỗng từ dưới gầm giường, giọng nói lại vang lên: <CHAR>Con không mở cửa cho mẹ sao?</CHAR>";
+    $("duration").value = 26;
     $("autoDuration").checked = false;
     scriptStats();
+    invalidatePlan();
     updateSummary();
     formError("");
   };
@@ -780,6 +854,7 @@ async function initialize() {
           x.setAttribute("aria-pressed", String(x === b));
         });
         updateSummary();
+        invalidatePlan();
       }),
   );
   for (const id of [
@@ -804,6 +879,7 @@ async function initialize() {
       renderPresets();
     });
   $("refreshBtn").onclick = () => refreshJobs();
+  window.addEventListener("focus",()=>{if(state.jobs.some(x=>["queued","running","cancelling"].includes(x.status)))refreshJobs(true);});
   $("closePreview").onclick = clearPreview;
   renderPresets();
   updateSummary();

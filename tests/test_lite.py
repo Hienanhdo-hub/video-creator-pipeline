@@ -86,6 +86,46 @@ class LiteTests(unittest.TestCase):
         self.assertEqual(self.submit().status_code, 202)
         self.assertEqual(self.submit().status_code, 429)
 
+    def test_storyboard_private_and_preview(self):
+        path = "/api/storyboard"
+        payload = {
+            "script": "Nam nghe tiếng gõ cửa. Mẹ đang ngủ. Từ dưới gầm giường có tiếng nói.",
+            "style": "025",
+            "ratio": "9:16",
+        }
+        self.assertEqual(self.client.post(path, json=payload).status_code, 401)
+        r = self.client.post(path, json=payload, headers=AUTH)
+        self.assertEqual(r.status_code, 200, r.text[:500])
+        self.assertEqual(
+            [s["location"] for s in r.json()["shots"]], ["door", "bedroom", "underbed"]
+        )
+        self.assertTrue(
+            r.json()["shots"][0]["image"].startswith("data:image/jpeg;base64,")
+        )
+        self.assertEqual(
+            self.client.post(
+                path, json={**payload, "script": "từ " * 91}, headers=AUTH
+            ).status_code,
+            422,
+        )
+        self.assertEqual(
+            self.client.post(
+                path, json={**payload, "style": "145"}, headers=AUTH
+            ).status_code,
+            422,
+        )
+
+    def test_silent_provider(self):
+        self.assertTrue(
+            self.client.get("/api/config", headers=AUTH).json()["providers"]["silent"]
+        )
+        self.assertEqual(
+            self.submit(
+                voice_provider="silent", music="none", sound_effects=False
+            ).status_code,
+            202,
+        )
+
     def test_parse(self):
         self.assertEqual(
             split_script("[0:00 – 0:05] TITLE\nĐêm yên tĩnh.\nSFX: không đọc."),

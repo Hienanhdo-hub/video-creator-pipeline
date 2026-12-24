@@ -71,10 +71,19 @@ Xem README.md để chạy CLI tương thích cũ.
 ## Free online Lite worker (Render)
 
 The free profile is separate from Full. It runs original low-memory procedural
-vector illustrations inspired by five catalog guidance IDs, Piper offline
-Vietnamese, AAC, optional generated ambient tones/SFX and timed subtitles.
+illustrated story scenes inspired by five catalog guidance IDs, optional existing
+Piper narration, AAC and timed outlined subtitles. The new Petite Studio UI has a
+private storyboard viewer and silent visual-only mode. It does not generate music
+or sound effects in Lite.
 Limit: 30 seconds, 90 spoken words, 720p / 24 fps draft, one active job.
-Art is drawn at 360px short edge and upscaled to 720p. No Blender, actual
+Art is drawn at 480px short edge and upscaled to 720p. Rule-based shot planning
+recognizes Vietnamese scene/action terms (villages, doors, bedrooms, forests,
+rivers, desks, markets), consistent character wardrobes, foreground depth and
+close/medium/wide/reveal camera positions. The authenticated `/api/storyboard`
+returns the scene plan plus up to 12 actual JPEG preview frames, without creating
+a job or saving scripts. A muted preview uses estimated timing; narrated jobs use
+measured cue starts and ends. Unsupported script concepts can still produce generic
+illustrations; this is not AI text-to-video. No Blender, actual
 LumReels/HyperFrames renderer, Voice Studio clone, or ElevenLabs in this
 profile; use a dedicated Full worker for those. It is not a full-quality render.
 
