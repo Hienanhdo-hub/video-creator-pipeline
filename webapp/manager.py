@@ -15,6 +15,7 @@ from studio_options import dimensions
 from .models import JobSettings
 from .runtime import ROOT
 from lite_render import LITE_STYLES, MAX_SECONDS, MAX_WORDS, split_script
+from director_effects import DirectorEffects
 
 TERMINAL = {"complete", "failed", "cancelled"}
 ID = re.compile(r"^[0-9a-f]{32}$")
@@ -157,6 +158,8 @@ class JobManager:
                 split_script(script)
             except ValueError:
                 raise ValueError("Worker Lite cần 1–90 từ lời đọc.") from None
+        elif settings.effects != DirectorEffects():
+            raise ValueError("Bàn chỉnh phim hiện chỉ hỗ trợ Worker Lite.")
         elif settings.voice_provider in {"piper", "silent"}:
             raise ValueError(
                 "Piper và bản nháp không âm thanh chỉ được bật trên worker Lite."
@@ -283,6 +286,8 @@ class JobManager:
                 settings.music,
                 "--background-level",
                 settings.background_level,
+                "--effects-json",
+                settings.effects.model_dump_json(),
             ]
             if settings.voice_provider == "silent":
                 a += ["--visual-only"]

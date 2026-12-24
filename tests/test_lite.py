@@ -115,6 +115,35 @@ class LiteTests(unittest.TestCase):
             422,
         )
 
+    def test_real_director_storyboard_options(self):
+        payload = {
+            "script": "Một đêm Nam nghe tiếng gõ cửa. Mẹ đang ngủ. Từ dưới gầm giường có tiếng nói.",
+            "style": "025",
+            "ratio": "9:16",
+            "effects": {
+                "grade": "noir",
+                "saturation": 0,
+                "fog": 0,
+                "grain": 0,
+                "transition": "fade",
+                "transition_ms": 500,
+                "caption_color": "gold",
+            },
+        }
+        r = self.client.post("/api/storyboard", json=payload, headers=AUTH)
+        self.assertEqual(r.status_code, 200, r.text[:300])
+        result = r.json()
+        self.assertEqual(result["effects"]["grade"], "noir")
+        self.assertNotEqual(
+            result["comparison"]["before"], result["comparison"]["after"]
+        )
+        self.assertEqual(len(result["transitions"]), 3)
+        self.assertNotEqual(result["transitions"][0], result["transitions"][1])
+        bad = self.client.post(
+            "/api/storyboard", json={**payload, "effects": {"fog": 101}}, headers=AUTH
+        )
+        self.assertEqual(bad.status_code, 422)
+
     def test_silent_provider(self):
         self.assertTrue(
             self.client.get("/api/config", headers=AUTH).json()["providers"]["silent"]

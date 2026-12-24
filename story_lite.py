@@ -13,6 +13,8 @@ import re
 import unicodedata
 
 from PIL import Image, ImageDraw, ImageFilter
+from director_effects import DEFAULT, apply_effects, camera_frame
+from painted_story import painted_frame
 
 
 MAX_WORDS = 90
@@ -892,8 +894,8 @@ def person(c, x, y, height, role, pose, t, face=1):
         )
     # Expression: eyes, brows, nose and mouth, avoiding detailed likeness.
     if role != "shadow":
-        oval(0.033, -0.901, 0.013, 0.011, ink)
-        oval(-0.031, -0.901, 0.013, 0.011, ink)
+        oval(0.033, -0.901, 0.024, 0.019, shade(ink, 0.26))
+        oval(-0.031, -0.901, 0.024, 0.019, shade(ink, 0.26))
         line([(-0.047, -0.922), (-0.017, -0.927)], hair, 0.003)
         line([(0.019, -0.926), (0.049, -0.921)], hair, 0.003)
         line(
@@ -931,7 +933,27 @@ def vignette(w, h):
     return mask.filter(ImageFilter.GaussianBlur(max(10, min(w, h) // 6)))
 
 
-def render_frame(w, h, shot, style, t, progress):
+def render_frame(w, h, shot, style, t, progress, effects=DEFAULT):
+    if effects.art == "painted":
+        painted = painted_frame(w, h, shot, t, progress)
+        if painted is not None:
+            # Catalog adapters remain meaningful as a base art grade. The director
+            # sliders then operate on the same actual pixels.
+            scale = {
+                "003": (1.05, 1.01, 0.94),
+                "004": (0.87, 0.98, 1.08),
+                "022": (0.92, 1.04, 0.96),
+                "025": (1.0, 1.0, 1.0),
+                "086": (0.90, 1.03, 1.12),
+            }[style]
+            if scale != (1.0, 1.0, 1.0):
+                painted = painted.point(
+                    [min(255, round(x * v)) for v in scale for x in range(256)]
+                )
+            picture = camera_frame(
+                painted, shot.framing, shot.location, shot.subject, progress, effects
+            )
+            return apply_effects(picture, effects, t, shot.lighting == "night")
     im = background(w, h, shot.location, style, shot.lighting).copy()
     c = Canvas(im)
     bg, mid, light, accent, pale = THEMES[style]
@@ -1068,33 +1090,8 @@ def render_frame(w, h, shot, style, t, progress):
                 shade(bg, 0.62),
                 2,
             )
-    # Soft photographic grade and a smooth shot-specific dolly; one buffer/frame.
-    if shot.lighting == "night":
-        im = Image.composite(
-            im, Image.new("RGB", (w, h), shade(bg, 0.42)), vignette(w, h)
-        )
-    if shot.framing == "extreme":
-        zoom = 1.65 + 0.17 * ease
-        focus = 0.59 if shot.location == "underbed" else 0.36
-        yf = 0.96 if shot.location == "underbed" else 0.33
-    elif shot.framing in ("close", "low"):
-        zoom = 1.10 + 0.10 * ease
-        focus = (
-            0.56
-            if shot.location in ("door", "underbed")
-            and shot.subject in ("door", "shadow")
-            else 0.40
-        )
-        yf = 0.65 if shot.framing == "low" else 0.40
-    else:
-        zoom = 1.01 + 0.035 * ease
-        focus = 0.5
-        yf = 0.45
-    dw = w / zoom
-    dh = h / zoom
-    left = (w - dw) * focus
-    top = (h - dh) * yf
-    im = im.crop((int(left), int(top), int(left + dw), int(top + dh))).resize(
-        (w, h), Image.Resampling.BICUBIC
+    # Same director choices apply to procedural fallback shots as painted plates.
+    picture = camera_frame(
+        im, shot.framing, shot.location, shot.subject, progress, effects
     )
-    return im
+    return apply_effects(picture, effects, t, shot.lighting == "night")
