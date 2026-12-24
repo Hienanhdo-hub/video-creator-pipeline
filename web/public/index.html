@@ -4,12 +4,12 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light" />
-    <title>Petite Studio · HIỀN ANH ĐỖ</title>
+    <title>Petite Studio · Video của bạn</title>
     <meta
       name="description"
       content="Vietnamese video production studio: script, voice, animation, private render worker."
     />
-    <link rel="stylesheet" href="app.css?v=atelier3" />
+    <link rel="stylesheet" href="app.css?v=petite2" />
   </head>
   <body>
     <header class="topbar">
@@ -17,7 +17,7 @@
         ><span class="brand-icon" aria-hidden="true"><svg viewBox="0 0 40 40" fill="none"><path d="M20 18C6 4 2 7 4 17c2 8 8 6 16 2m0-1C34 4 38 7 36 17c-2 8-8 6-16 2M18 22l-5 12 6-3 3 4 2-12" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="20" cy="19" r="3" fill="currentColor"/></svg></span
         ><span
           >petite<span class="brand-accent"> studio</span
-          ><small class="brand-signature">HIỀN ANH ĐỖ <span aria-hidden="true">୨୧</span></small></span
+          ><small>YOUR LITTLE FILM ATELIER</small></span
         ></a
       >
       <div class="top-actions">
@@ -34,7 +34,6 @@
       <aside class="sidebar">
         <div class="sidebar-label">GÓC SÁNG TẠO</div>
         <a href="#create" class="nav-item active"><span>✎</span> Bản thảo</a>
-        <a href="#effects" class="nav-item"><span>✦</span> Hiệu ứng đạo diễn</a>
         <a href="#storyboard" class="nav-item"><span>▤</span> Phân cảnh</a>
         <a href="#animation" class="nav-item"><span>✧</span> Phong cách</a>
         <a href="#voice" class="nav-item"><span>♫</span> Giọng đọc</a>
@@ -100,18 +99,18 @@
         </section>
         <div class="intro">
           <div class="intro-copy">
-            <div class="eyebrow">✧ &nbsp; ATELIER NO. 03 &nbsp; · &nbsp; KỂ CHUYỆN BẰNG HÌNH ẢNH</div>
+            <div class="eyebrow">✧ &nbsp; ATELIER NO. 02 &nbsp; · &nbsp; KỂ CHUYỆN BẰNG HÌNH ẢNH</div>
             <h1>Một câu chuyện,<br /> <em>một thước phim.</em></h1>
             <p>Viết những điều bạn muốn kể. Petite Studio chia nhịp câu chuyện, dựng khung cảnh và nhân vật, để mỗi cảnh có một ý nghĩa riêng.</p>
-            <div class="intro-pills"><span>♡ Không tự đăng</span><span>✧ Dựng riêng tư</span><a class="new-feature" href="#effects">✦ Bàn đạo diễn mới</a></div>
+            <div class="intro-pills"><span>♡ Không tự đăng</span><span>✧ Dựng riêng tư</span></div>
           </div>
           <div class="hero-art" aria-hidden="true">
-            <div class="hero-secondary-film"></div><div class="hero-film"><div class="hero-moon"></div><div class="hero-hill"></div><div class="hero-house"><i></i></div><div class="hero-person"></div><span>the art of storytelling</span></div>
-            <div class="hero-tag"><span class="signature-reveal">HIỀN ANH ĐỖ</span><small>private film atelier ♡</small></div>
+            <div class="hero-film"><div class="hero-moon"></div><div class="hero-hill"></div><div class="hero-house"><i></i></div><div class="hero-person"></div><span>the art of storytelling</span></div>
+            <div class="hero-tag">made with care ♡</div>
             <div class="hero-ribbon">୨୧</div>
           </div>
         </div>
-        <div class="workflow" aria-label="Quy trình dựng phim"><span><b>01</b> Viết lời kể</span><span><b>02</b> Hiệu ứng &amp; phân cảnh</span><span><b>03</b> Phong cách &amp; giọng</span><span><b>04</b> Xuất phim</span></div>
+        <div class="workflow" aria-label="Quy trình dựng phim"><span><b>01</b> Viết lời kể</span><span><b>02</b> Duyệt phân cảnh</span><span><b>03</b> Phong cách &amp; giọng</span><span><b>04</b> Xuất phim</span></div>
         <form id="jobForm" novalidate>
           <div class="workspace">
             <section class="panel script-panel">
@@ -304,48 +303,8 @@
               <p id="liteAudioNote" class="muted" hidden>Lite chỉ ghép lời đọc được chọn hoặc xuất bản nháp im lặng; không tự tạo nhạc/SFX.</p>
             </section>
           </div>
-          <section id="effects" class="panel effects-panel">
-            <div class="section-head"><div class="num">✦</div><div><div class="effect-kicker">DIRECTOR'S DESK · NO. 03</div><h2>Bàn chỉnh phim</h2><p>Chỉnh màu, ánh sáng, chuyển động và chữ trên hình xuất MP4. Các ảnh nút bên dưới minh hoạ màu; xem ảnh xử lý thật ở phòng chiếu.</p></div><span class="badge subtle">LITE · 16 tuỳ chọn</span></div>
-            <p id="effectsStatus" class="muted">Hiệu ứng dành cho worker Lite mới. Kết nối để xem thử hình ảnh đã xử lý thật.</p>
-            <fieldset id="effectsFields" class="effects-fields"><legend class="sr-only">Điều chỉnh hiệu ứng video</legend>
-            <div class="look-heading"><strong>01 · Phong vị hình ảnh</strong><button id="resetEffects" type="button" class="text-button">↺ Mặc định</button></div>
-            <div id="effectPresets" class="look-grid" role="group" aria-label="Bộ hiệu ứng">
-              <button type="button" data-look="cinema" class="look-card active" aria-pressed="true"><i class="look-swatch cinema"></i><strong>Điện ảnh</strong><small>Ấm lạnh cân bằng</small></button>
-              <button type="button" data-look="haunted" class="look-card" aria-pressed="false"><i class="look-swatch haunted"></i><strong>Ma mị</strong><small>Sương, ánh trăng</small></button>
-              <button type="button" data-look="noir" class="look-card" aria-pressed="false"><i class="look-swatch noir"></i><strong>Noir</strong><small>Đen trắng</small></button>
-              <button type="button" data-look="ember" class="look-card" aria-pressed="false"><i class="look-swatch ember"></i><strong>Ánh đèn dầu</strong><small>Hổ phách ấm</small></button>
-              <button type="button" data-look="analog" class="look-card" aria-pressed="false"><i class="look-swatch analog"></i><strong>Analog</strong><small>Hạt &amp; scanline</small></button>
-              <button type="button" data-look="clean" class="look-card" aria-pressed="false"><i class="look-swatch clean"></i><strong>Nguyên bản</strong><small>Không phủ hiệu ứng</small></button>
-            </div>
-            <div class="effect-layout">
-              <div class="effect-group"><div class="look-heading"><strong>02 · Ánh sáng &amp; màu</strong><span>COLOR LAB</span></div>
-                <div class="columns two"><label>Chất liệu hình<select id="fxArt" data-fx="art"><option value="painted">Tranh kinh dị chi tiết</option><option value="vector">Vector trước đây</option></select></label><label>Bảng màu<select id="fxGrade" data-fx="grade"><option value="cinema">Điện ảnh</option><option value="original">Nguyên bản</option><option value="noir">Noir</option><option value="ember">Hổ phách</option><option value="moonlight">Ánh trăng</option><option value="analog">Analog VHS</option></select></label></div>
-                <label for="fxExposure" class="label-row">Phơi sáng <output id="fxExposureValue">0</output></label><input id="fxExposure" data-fx="exposure" type="range" min="-40" max="40" value="0" step="1">
-                <label for="fxContrast" class="label-row">Tương phản <output id="fxContrastValue">22</output></label><input id="fxContrast" data-fx="contrast" type="range" min="-30" max="60" value="22" step="1">
-                <label for="fxSaturation" class="label-row">Độ bão hoà <output id="fxSaturationValue">85</output></label><input id="fxSaturation" data-fx="saturation" type="range" min="0" max="150" value="85" step="1">
-              </div>
-              <div class="effect-group"><div class="look-heading"><strong>03 · Không khí</strong><span>ATMOSPHERE</span></div>
-                <label for="fxFog" class="label-row">Sương mù <output id="fxFogValue">23</output></label><input id="fxFog" data-fx="fog" type="range" min="0" max="100" value="23" step="1">
-                <label for="fxGrain" class="label-row">Hạt phim <output id="fxGrainValue">16</output></label><input id="fxGrain" data-fx="grain" type="range" min="0" max="100" value="16" step="1">
-                <label for="fxVignette" class="label-row">Viền tối <output id="fxVignetteValue">27</output></label><input id="fxVignette" data-fx="vignette" type="range" min="0" max="100" value="27" step="1">
-                <label>Hạt trong không gian<select id="fxWeather" data-fx="weather"><option value="dust">Bụi li ti</option><option value="none">Không</option><option value="rain">Mưa</option></select></label>
-              </div>
-              <div class="effect-group"><div class="look-heading"><strong>04 · Chuyển động &amp; dựng cắt</strong><span>CAMERA</span></div>
-                <label for="fxCamera" class="label-row">Cường độ máy quay <output id="fxCameraValue">55</output></label><input id="fxCamera" data-fx="camera" type="range" min="0" max="100" value="55" step="1">
-                <label>Chuyển cảnh<select id="fxTransition" data-fx="transition"><option value="dissolve">Chồng mờ</option><option value="cut">Cắt thẳng</option><option value="fade">Qua màn tối</option></select></label>
-                <label for="fxTransitionMs" class="label-row">Thời lượng (ms) <output id="fxTransitionMsValue">280</output></label><input id="fxTransitionMs" data-fx="transition_ms" type="range" min="0" max="700" value="280" step="20">
-                <p class="muted">Chuyển cảnh không kéo dài video, không làm trễ phụ đề.</p>
-              </div>
-              <div class="effect-group"><div class="look-heading"><strong>05 · Phụ đề</strong><span>TYPE &amp; SUBTITLE</span></div>
-                <div class="columns two"><label>Kiểu chữ<select id="fxCaptionStyle" data-fx="caption_style"><option value="outline">Viền đậm</option><option value="box">Khung tối</option><option value="minimal">Mảnh</option></select></label><label>Kích cỡ<select id="fxCaptionSize" data-fx="caption_size"><option value="normal">Vừa</option><option value="small">Nhỏ</option><option value="large">Lớn</option></select></label></div>
-                <div class="columns two"><label>Màu chữ<select id="fxCaptionColor" data-fx="caption_color"><option value="ivory">Kem trắng</option><option value="white">Trắng</option><option value="gold">Vàng</option><option value="rose">Hồng phấn</option></select></label><label>Vị trí<select id="fxCaptionPosition" data-fx="caption_position"><option value="lower">Dưới an toàn</option><option value="bottom">Sát dưới</option><option value="upper">Phía trên</option></select></label></div>
-                <p class="muted">Tôn trọng nút Phụ đề tiếng Việt ở thông số xuất.</p>
-              </div>
-            </div></fieldset>
-            <div class="director-preview"><div class="director-preview-head"><div><strong>Phòng chiếu thử</strong><p class="muted" id="effectPreviewStatus" role="status">Ảnh so sánh dùng chính renderer, không phải bộ lọc CSS.</p></div><button type="button" id="effectPreviewBtn" class="btn primary small" disabled>✦ Xem hiệu ứng</button></div><label class="comparison-scene-label" id="comparisonSceneLabel" hidden>Cảnh so sánh<select id="comparisonScene"><option value="1">Cảnh 02</option></select></label><div id="effectComparison" class="compare-grid"></div><div id="transitionComparison" class="transition-grid"></div></div>
-          </section>
           <section id="storyboard" class="panel storyboard-panel">
-            <div class="section-head"><div class="num">♡</div><div><h2>Cuốn sổ phân cảnh</h2><p>Kiểm tra cảnh, hành động và góc máy trước khi dựng. Khung hình từ chính renderer Lite, gồm tranh gốc và các lớp hiệu ứng đã chọn.</p></div><button id="planBtn" type="button" class="btn secondary small">Xem phân cảnh ✧</button></div>
+            <div class="section-head"><div class="num">♡</div><div><h2>Cuốn sổ phân cảnh</h2><p>Kiểm tra cảnh, hành động và góc máy trước khi dựng. Hình xem thử là từ renderer Lite, không phải ảnh AI.</p></div><button id="planBtn" type="button" class="btn secondary small">Xem phân cảnh ✧</button></div>
             <p id="planStatus" class="muted" role="status">Nhập kịch bản, kết nối worker Lite rồi xem storyboard. Không tạo job, không dùng credits.</p>
             <div id="shotGrid" class="shot-grid"></div>
           </section>
@@ -562,11 +521,11 @@
           </div>
         </section>
         <footer>
-          Petite Studio ♡ · HIỀN ANH ĐỖ · LumReels catalog &amp; hai profile dựng · không tự đăng hoặc lưu lời kể ở frontend.
+          Petite Studio ♡ · LumReels catalog &amp; hai profile dựng · không tự đăng hoặc lưu lời kể ở frontend.
         </footer>
       </main>
     </div>
     <div id="toast" class="toast" role="status" hidden></div>
-    <script src="app.js?v=atelier3" defer></script>
+    <script src="app.js?v=petite2" defer></script>
   </body>
 </html>

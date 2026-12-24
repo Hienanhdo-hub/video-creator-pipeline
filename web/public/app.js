@@ -25,7 +25,6 @@ const state = {
   refreshing: false,
   connecting: false,
   planVersion: 0,
-  activeLook: "cinema",
 };
 const fallback = [
   [
@@ -400,7 +399,7 @@ function applyCapabilities() {
   const notice = $("profileNotice");
   notice.hidden = !lite;
   notice.textContent = lite
-    ? "LITE MIỄN PHÍ · 720p / 24fps / tối đa 30s, 90 từ lời đọc. Phân cảnh 2.5D, tranh kinh dị nguyên bản, bàn chỉnh phim theo luật từ khóa. Không phải AI text-to-video hay LumReels engine. Tải file ngay; Render có thể xoá job khi ngủ."
+    ? "LITE MIỄN PHÍ · 720p / 24fps / tối đa 30s, 90 từ lời đọc. Phân cảnh có nhân vật & góc máy, minh hoạ 2.5D theo luật từ khóa. Không phải AI text-to-video hay LumReels engine. Tải file ngay; Render có thể xoá job khi ngủ."
     : "";
   for (const id of ["resolution", "fps", "quality"]) {
     const control = $(id);
@@ -422,9 +421,6 @@ function applyCapabilities() {
   $("liteAudioNote").hidden=!lite;
   if (lite) { $("music").value="none"; $("sfx").checked=false; if(!["piper","silent"].includes(state.provider)||!cfg.providers[state.provider]) selectProvider("piper"); }
   $("planBtn").disabled = !cfg?.storyboard;
-  $("effectsFields").disabled=!!cfg&&!cfg.director_effects;
-  $("effectPreviewBtn").disabled=!cfg?.director_effects;
-  $("effectsStatus").textContent=cfg?.director_effects?"Bàn đạo diễn đã kết nối · tất cả hiệu ứng dùng chung renderer với MP4.":cfg?"Worker này chưa hỗ trợ bàn chỉnh phim Lite. Các tuỳ chọn không được gửi.":"Kết nối worker Lite để xem thử hình ảnh đã xử lý thật.";
   if (!cfg?.storyboard) $("planStatus").textContent="Kết nối worker Lite để xem bảng phân cảnh và khung hình thật.";
   scriptStats();
   if (!lite && (
@@ -501,16 +497,8 @@ function scriptStats() {
   $("scriptStats").textContent=n+limit+" từ lời đọc · "+t.length+" ký tự";
   $("scriptStats").classList.toggle("over-limit",state.config?.profile==="lite"&&n>90);
 }
-const fxDefaults={art:"painted",grade:"cinema",exposure:0,contrast:22,saturation:85,fog:23,grain:16,vignette:27,camera:55,weather:"dust",transition:"dissolve",transition_ms:280,caption_style:"outline",caption_size:"normal",caption_color:"ivory",caption_position:"lower"};
-const fxLooks={cinema:{},haunted:{grade:"moonlight",exposure:-5,contrast:33,saturation:72,fog:56,grain:29,vignette:42,camera:70,transition:"fade",transition_ms:360},noir:{grade:"noir",contrast:35,saturation:0,fog:11,grain:30,vignette:32,transition:"cut",weather:"none"},ember:{grade:"ember",exposure:10,contrast:12,saturation:110,fog:14,grain:12,vignette:18},analog:{grade:"analog",exposure:-4,contrast:27,saturation:65,fog:20,grain:67,vignette:45,weather:"rain",transition:"cut"},clean:{grade:"original",contrast:0,saturation:100,fog:0,grain:0,vignette:0,camera:0,weather:"none",transition:"cut",transition_ms:0}};
-function readEffects(){const result={};document.querySelectorAll("[data-fx]").forEach(n=>result[n.dataset.fx]=n.type==="range"?Number(n.value):n.value);return result;}
-function refreshEffectsLabels(){document.querySelectorAll("[data-fx][type=range]").forEach(n=>{const o=$(n.id+"Value");if(o)o.textContent=n.value;});$("fxTransitionMs").disabled=$("fxTransition").value==="cut";document.querySelectorAll("[data-look]").forEach(n=>{const yes=n.dataset.look===state.activeLook;n.classList.toggle("active",yes);n.setAttribute("aria-pressed",String(yes));});}
-function applyLook(name){state.activeLook=name;const values={...fxDefaults,...fxLooks[name]};document.querySelectorAll("[data-fx]").forEach(n=>{n.value=values[n.dataset.fx]});refreshEffectsLabels();invalidatePlan();updateSummary();}
-function compareCard(src,label){const card=el("div","compare-card");if(typeof src==="string"&&src.startsWith("data:image/jpeg;base64,")){const image=el("img");image.alt=label;image.src=src;card.append(image);}card.append(el("strong","",label));return card;}
-function invalidateEffectsPreview(){ $("effectComparison").replaceChildren();$("transitionComparison").replaceChildren();$("effectPreviewStatus").textContent=state.config?.director_effects?"Thông số đã thay đổi. Bấm Xem hiệu ứng để xử lý lại hình thử.":"Kết nối worker Lite mới để xem so sánh ảnh đã xử lý."; }
 function invalidatePlan() {
   state.planVersion++;
-  invalidateEffectsPreview();
   $("shotGrid").replaceChildren();
   $("planStatus").textContent=state.config?.storyboard?"Kịch bản hoặc phong cách đã đổi. Xem phân cảnh mới để cập nhật.":"Kết nối worker Lite để xem bảng phân cảnh và khung hình thật.";
 }
@@ -520,19 +508,17 @@ async function plan() {
   const n=spokenCount(script);
   if (n<1||n>90) { $("planStatus").textContent="Cần 1–90 từ lời đọc (không tính chỉ dẫn).";return; }
   const version=++state.planVersion, btn=$("planBtn");
-  btn.disabled=true;$("effectPreviewBtn").disabled=true;$("effectPreviewStatus").textContent="Đang xử lý màu, ánh sáng và chuyển cảnh…";$("planStatus").textContent="Đang chia nhịp và dựng khung hình thử…";$("shotGrid").replaceChildren();
+  btn.disabled=true;$("planStatus").textContent="Đang chia nhịp và dựng khung hình thử…";$("shotGrid").replaceChildren();
   try {
-    const result=await api("/api/storyboard",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({script, style:state.style,ratio:state.ratio,...(state.config?.director_effects?{effects:readEffects(),captions:$("captions").checked,comparison_index:Number($("comparisonScene").value||1)}:{})})});
+    const result=await api("/api/storyboard",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({script, style:state.style,ratio:state.ratio})});
     if (version!==state.planVersion) return;
     $("planStatus").textContent=`${result.shots.length} cảnh · ${result.preview_count} khung hình thử · Phân cảnh theo luật nội dung, chưa phải thời gian khớp lời đọc.`;
-    if(result.comparison){$("comparisonSceneLabel").hidden=false;const selector=$("comparisonScene");selector.replaceChildren(...result.shots.map((shot,i)=>{const opt=el("option","",`Cảnh ${String(i+1).padStart(2,"0")} · ${shot.note}`);opt.value=String(i);return opt;}));selector.value=String(result.comparison.scene-1);$("effectComparison").replaceChildren(compareCard(result.comparison.before,"ẢNH GỐC · CẢNH "+result.comparison.scene),compareCard(result.comparison.after,"ĐÃ ÁP HIỆU ỨNG"));$("effectPreviewStatus").textContent="So sánh từ cùng khung cảnh. Video xuất dùng chính thông số này.";}
-    if(result.transitions?.length===3){$("transitionComparison").replaceChildren(...result.transitions.map((src,i)=>compareCard(src,["Trước chuyển cảnh","Giữa chuyển cảnh","Sau chuyển cảnh"][i])));}
     result.shots.forEach((shot,i)=>{
       const card=el("article","shot-card"), visual=el("div","shot-image"), body=el("div");
       if(typeof shot.image==="string"&&shot.image.startsWith("data:image/jpeg;base64,")){const img=el("img");img.alt=shot.note;img.src=shot.image;visual.append(img);}else visual.append(el("span","","✧"));
       body.append(el("small","shot-index",`CẢNH ${String(i+1).padStart(2,"0")}`),el("b","",shot.note),el("p","",shot.text));card.append(visual,body);$("shotGrid").append(card);
     });
-  }catch(e){if(version===state.planVersion){$("planStatus").textContent=e.message;$("effectPreviewStatus").textContent=e.message;}}finally{btn.disabled=!state.config?.storyboard;$("effectPreviewBtn").disabled=!state.config?.director_effects;}
+  }catch(e){if(version===state.planVersion) $("planStatus").textContent=e.message;}finally{btn.disabled=!state.config?.storyboard;}
 }
 async function scriptFile() {
   const f = $("scriptFile").files[0];
@@ -572,7 +558,6 @@ function settings() {
     music: state.config?.profile==="lite" ? "none" : $("music").value,
     sound_effects: state.config?.profile==="lite" ? false : $("sfx").checked,
     background_level: Number($("backgroundLevel").value) / 100,
-    ...(state.config?.director_effects?{effects:readEffects()}:{}),
   };
 }
 async function submit(event) {
@@ -848,14 +833,6 @@ async function initialize() {
   $("jobForm").onsubmit = submit;
   $("script").addEventListener("input", ()=>{scriptStats(); invalidatePlan();});
   $("planBtn").onclick=plan;
-  $("effectPreviewBtn").onclick=plan;
-  $("comparisonScene").onchange=plan;
-  document.querySelectorAll(".nav-item").forEach(link=>link.addEventListener("click",()=>{document.querySelectorAll(".nav-item").forEach(n=>{const active=n===link;n.classList.toggle("active",active);if(active)n.setAttribute("aria-current","page");else n.removeAttribute("aria-current");});}));
-  $("resetEffects").onclick=()=>applyLook("cinema");
-  document.querySelectorAll("[data-look]").forEach(n=>n.onclick=()=>applyLook(n.dataset.look));
-  document.querySelectorAll("[data-fx]").forEach(n=>{n.addEventListener("input",()=>{state.activeLook="custom";refreshEffectsLabels();});n.addEventListener("change",()=>{invalidatePlan();updateSummary();});});
-  $("captions").addEventListener("change",invalidatePlan);
-  refreshEffectsLabels();
   $("planBtn").disabled=true;
   $("scriptFile").onchange = scriptFile;
   $("exampleBtn").onclick = () => {

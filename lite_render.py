@@ -14,7 +14,6 @@ from pathlib import Path
 
 from studio_options import dimensions
 from story_lite import MAX_WORDS, split_script, plan_shots, render_frame
-from director_effects import DirectorEffects, draw_caption, transition_frame
 
 ROOT = Path(__file__).resolve().parent
 LITE_STYLES = {"003", "004", "022", "025", "086"}
@@ -115,11 +114,7 @@ def main():
         help="Legacy option; Lite does not synthesize music",
     )
     p.add_argument("--background-level", type=float, default=0.65)
-    p.add_argument(
-        "--effects-json", default="{}", help="Validated director effects JSON"
-    )
     a = p.parse_args()
-    effects = DirectorEffects.model_validate_json(a.effects_json)
     if a.style not in LITE_STYLES | {"auto"} or (
         a.duration is not None and not 3 <= a.duration <= MAX_SECONDS
     ):
@@ -186,7 +181,8 @@ def main():
     # 480px internal artwork, streamed one frame at a time to keep memory bounded.
     w, h = W * 2 // 3 // 2 * 2, H * 2 // 3 // 2 * 2
     fps = 24
-    progress("render", 38, "Dựng tranh, diễn xuất và hiệu ứng đạo diễn Lite")
+    font = ImageFont.truetype(BOLD, max(15, min(w, h) // 21))
+    progress("render", 38, "Dựng phân cảnh truyện, nhân vật và góc máy Lite")
     video = a.work / "silent.mp4"
     cmd = [
         "ffmpeg",
@@ -213,9 +209,9 @@ def main():
         "-threads",
         "1",
         "-preset",
-        "veryfast",
+        "ultrafast",
         "-crf",
-        "22",
+        "21",
         "-pix_fmt",
         "yuv420p",
         "-an",
@@ -225,14 +221,10 @@ def main():
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
     try:
         idx = 0
-        last_frame = previous = None
         for i in range(total):
             t = i / fps
-            old_idx = idx
             while idx + 1 < len(cues) and t >= cues[idx + 1]["start"]:
                 idx += 1
-            if old_idx != idx:
-                previous = last_frame
             cue = cues[idx]
             start = cue["start"]
             stop = cues[idx + 1]["start"] if idx + 1 < len(cues) else length
@@ -243,13 +235,23 @@ def main():
                 style,
                 t - start,
                 (t - start) / max(0.01, stop - start),
-                effects,
             )
-            # Transition blends picture only, never old captions; keep one prior frame.
-            last_frame = im.copy()
-            im = transition_frame(previous, im, t - start, stop - start, effects)
+            draw = ImageDraw.Draw(im)
             if not a.no_captions and active_caption(cue, t):
-                draw_caption(im, cue["text"], effects)
+                lines = wrap(cue["text"], font, w * 0.87)
+                step = font.size * 1.20
+                y = h * 0.89 - step * len(lines)
+                for line in lines:
+                    draw.text(
+                        (w * 0.5, y),
+                        line,
+                        font=font,
+                        fill="#fff6df",
+                        anchor="mt",
+                        stroke_width=max(1, min(w, h) // 160),
+                        stroke_fill="#15191c",
+                    )
+                    y += step
             proc.stdin.write(im.tobytes())
             if i and i % max(1, total // 8) == 0:
                 progress("render", 38 + 47 * i / total, "Đang vẽ khung hình")
@@ -343,8 +345,7 @@ def main():
                 voice="silent" if a.visual_only else "piper",
                 artwork_short_edge=min(w, h),
                 shot_count=len(shots),
-                engine="story-lite-v3",
-                effects=effects.model_dump(),
+                engine="story-lite-v2",
                 style=style,
             )
         )

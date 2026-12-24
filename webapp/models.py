@@ -4,7 +4,6 @@ from typing import Literal
 from pydantic import BaseModel, Field, ConfigDict, model_validator
 from studio_options import PROFILES, dimensions
 from voice_providers import MODELS
-from director_effects import DirectorEffects
 import re
 
 
@@ -29,7 +28,6 @@ class JobSettings(BaseModel):
     music: Literal["ambient", "none"] = "ambient"
     sound_effects: bool = True
     background_level: float = Field(default=0.65, ge=0, le=1)
-    effects: DirectorEffects = Field(default_factory=DirectorEffects)
 
     @model_validator(mode="after")
     def validate_option_combinations(self):

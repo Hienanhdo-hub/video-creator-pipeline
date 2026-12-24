@@ -21,8 +21,6 @@ from .manager import JobManager, QueueFull
 from studio_options import PROFILES, RATIOS, dimensions, style_data
 from lite_render import LITE_STYLES, MAX_SECONDS, MAX_WORDS
 from story_lite import plan_shots, split_script, render_frame
-from director_effects import DirectorEffects, NEUTRAL, draw_caption, transition_frame
-from painted_story import ASSETS
 from dataclasses import asdict
 
 PUBLIC = ROOT / "web" / "public"
@@ -115,8 +113,6 @@ def create_app(runtime=None):
             "max_seconds": MAX_SECONDS if runtime.lite else 600,
             "qualities": ["draft"] if runtime.lite else ["draft", "looks", "delivery"],
             "storyboard": runtime.lite,
-            "director_effects": runtime.lite,
-            "painted_assets": len(list(ASSETS.glob("*.webp"))) if runtime.lite else 0,
             "sound_design": not runtime.lite,
         }
 
@@ -205,20 +201,8 @@ def create_app(runtime=None):
             ratio = raw.get("ratio", "9:16")
             if ratio not in RATIOS:
                 raise ValueError()
-            effects = DirectorEffects.model_validate(raw.get("effects", {}))
-            captions = raw.get("captions", True) is True
-            comparison_index = raw.get("comparison_index", 1)
-            if not isinstance(comparison_index, int) or not 0 <= comparison_index < 90:
-                raise ValueError()
             W, H = dimensions(ratio, "720p")
             w, h = max(2, W // 3), max(2, H // 3)
-
-            def encode(image):
-                data = io.BytesIO()
-                image.save(data, format="JPEG", quality=79)
-                return "data:image/jpeg;base64," + base64.b64encode(
-                    data.getvalue()
-                ).decode("ascii")
 
             def build():
                 shots = plan_shots(split_script(script))
@@ -226,56 +210,23 @@ def create_app(runtime=None):
                 for i, shot in enumerate(shots):
                     item = asdict(shot)
                     if i < 12:
-                        im = render_frame(w, h, shot, style, 1.1, 0.55, effects)
-                        if captions:
-                            draw_caption(im, shot.text, effects)
-                        item["image"] = encode(im)
+                        data = io.BytesIO()
+                        render_frame(w, h, shot, style, 1.1, 0.55).save(
+                            data, format="JPEG", quality=76
+                        )
+                        item["image"] = "data:image/jpeg;base64," + base64.b64encode(
+                            data.getvalue()
+                        ).decode("ascii")
                     result.append(item)
-                comparison = None
-                if shots:
-                    # Same art and framing, without the grading/atmosphere sliders.
-                    common = NEUTRAL.model_copy(
-                        update={
-                            "art": effects.art,
-                            "camera": effects.camera,
-                            "caption_style": effects.caption_style,
-                            "caption_size": effects.caption_size,
-                            "caption_color": effects.caption_color,
-                            "caption_position": effects.caption_position,
-                        }
-                    )
-                    key = min(comparison_index, len(shots) - 1)
-                    before = render_frame(w, h, shots[key], style, 1.1, 0.55, common)
-                    after = render_frame(w, h, shots[key], style, 1.1, 0.55, effects)
-                    comparison = {
-                        "before": encode(before),
-                        "after": encode(after),
-                        "scene": key + 1,
-                    }
-                transitions = []
-                if len(shots) > 1:
-                    prev = render_frame(w, h, shots[0], style, 1.8, 0.95, effects)
-                    current = render_frame(w, h, shots[1], style, 0, 0, effects)
-                    delta = effects.transition_ms / 1000
-                    transitions = [
-                        encode(prev),
-                        encode(
-                            transition_frame(prev, current, delta * 0.5, 4, effects)
-                        ),
-                        encode(current),
-                    ]
                 return {
                     "shots": result,
                     "style": style,
                     "preview_count": min(12, len(shots)),
-                    "effects": effects.model_dump(),
-                    "comparison": comparison,
-                    "transitions": transitions,
                 }
 
             return await run_in_threadpool(build)
 
-        except (ValueError, AttributeError, TypeError, ValidationError):
+        except (ValueError, AttributeError, TypeError):
             raise HTTPException(422, "Worker Lite cần 1–90 từ lời đọc.") from None
 
     @app.get("/api/jobs", dependencies=[Depends(authorized)])

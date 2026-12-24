@@ -1,5 +1,0 @@
-# Original painted story plates
-
-This project includes 8 original painted scene environments and 8 transparent actor/action layers created for the Petite Studio folklore visual pack. These images were generated from our original textual scene descriptions for this project, not taken from any third-party film, YouTube video, game, character design, or protected soundtrack. WebP images are compact, self-contained source assets. No personal sample audio, user scripts, credentials or output videos are included.
-
-`painted_story.py` composites these layers with scene-specific blocking, limited pose/action changes, atmosphere and camera motion. The art is reused for matching nighttime locations; other settings and unmatched characters use the existing rule-based renderer. This is a finite original 2.5D illustration library, not a general-purpose AI text-to-video generator. The generated still artwork is not a 3D skeleton rig. Do not claim native LumReels/Blender output when using Lite. The Full pipeline remains separate.
